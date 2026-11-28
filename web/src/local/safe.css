@@ -1,0 +1,27 @@
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sat-m: max(40px, calc(var(--sat) + 8px));
+}
+:root body { padding-left: var(--sal); padding-right: var(--sar); }
+:root body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: var(--sat); background: var(--bg); z-index: 35; pointer-events: none; }
+:root .ovtop { padding-top: var(--sat); height: calc(56px + var(--sat)); }
+:root .top { top: var(--sat); }
+:root .wrap > .top { padding-top: calc(12px + var(--sat)); }
+:root .wrap { padding-bottom: calc(32px + var(--sab)); }
+:root .twrap { padding-bottom: calc(12px + var(--sab)); }
+:root .gwrap { top: calc(12px + var(--sat)); height: calc(100vh - 80px - var(--sat) - var(--sab)); }
+:root .scrim .panel { max-height: calc(88vh - var(--sat)); }
+:root .tab-text { bottom: calc(12px + var(--sab)); }
+:root #fault { left: calc(12px + var(--sal)); right: calc(12px + var(--sar)); }
+@media (max-width: 700px) {
+  :root .ovtop { padding-top: var(--sat-m); height: calc(56px + var(--sat-m)); }
+  :root .wrap > .top, :root .twrap .top { padding-top: var(--sat-m); }
+  :root .top { top: min(0px, calc(var(--sat) + 10px - var(--sat-m))); }
+  :root .wrap { padding-bottom: var(--sab); }
+  :root #ovv.tabbed .ovwrap { padding-bottom: calc(92px + var(--sab)); }
+  :root .twrap { padding-bottom: calc(10px + var(--sab)); }
+  :root .scrim .panel { padding-left: calc(16px + var(--sal)); padding-right: calc(16px + var(--sar)); padding-bottom: calc(28px + var(--sab)); }
+}

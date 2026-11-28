@@ -1,0 +1,89 @@
+name: iOS
+
+on:
+  push:
+    branches: [main, work]
+    paths:
+      - "apps/ios/**"
+      - "probe/**"
+      - "web/**"
+      - "design/**"
+      - ".github/workflows/ios.yml"
+  pull_request:
+    paths:
+      - "apps/ios/**"
+      - "probe/**"
+      - "web/**"
+      - "design/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      XCODE_VERSION: "16.4"
+      RUST_VERSION: "1.95.0"
+      NODE_VERSION: "22.23.4"
+      XCODEGEN_VERSION: "2.49.0"
+      SIMULATOR_DEVICE: "iPhone 16"
+      SIMULATOR_RUNTIME: "com.apple.CoreSimulator.SimRuntime.iOS-18-5"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --target aarch64-apple-ios aarch64-apple-ios-sim
+          rustup default "$RUST_VERSION"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/ios/.build/target
+          key: ios-cargo-${{ env.RUST_VERSION }}-${{ hashFiles('probe/Cargo.lock') }}
+
+      - name: Install XcodeGen
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Build
+        run: apps/ios/build.sh
+
+      - name: Launch in the simulator
+        run: |
+          device=$(xcrun simctl create Orbit "$SIMULATOR_DEVICE" "$SIMULATOR_RUNTIME")
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" apps/ios/build/DerivedData/Build/Products/Debug-iphonesimulator/Orbit.app
+          xcrun simctl launch "$device" io.drypeng.orbit
+          sleep 20
+          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/launch.png"
+          xcrun simctl shutdown "$device"
+          xcrun simctl delete "$device"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulator-screenshot
+          path: ${{ runner.temp }}/launch.png
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Orbit.ipa
+          path: apps/ios/build/Orbit.ipa

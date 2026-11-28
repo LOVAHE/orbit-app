@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="page_light">#F4F5F6</color>
+    <color name="page_dark">#0E0F11</color>
+    <color name="page">@color/page_light</color>
+</resources>

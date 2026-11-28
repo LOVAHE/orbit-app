@@ -1,0 +1,114 @@
+@font-face { font-family: "Inter"; src: url("../vendor/fonts/inter.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+@font-face { font-family: "JetBrains Mono"; src: url("../vendor/fonts/jbm-var.woff2") format("woff2"); font-weight: 100 800; font-display: block; }
+
+:root {
+  --accent-h: 250;
+  --accent-c: 0.12;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Noto Sans CJK SC", sans-serif;
+  --font-mono: "JetBrains Mono", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Noto Sans CJK SC", ui-monospace, monospace;
+  --font-ui: var(--font-mono);
+
+  --text-hero: 156px;  --text-hero-m: 96px;
+  --text-display: 34px;
+  --text-title: 22px;
+  --text-lede: 21px;
+  --text-body: 15px;
+  --text-sub: 13px;
+  --text-micro: 12px;
+  --text-data: 12.5px;
+  --text-label: 11.5px;
+  --row-h: 27px;
+  --weight-hero: 200;
+  --weight-figure: 300;
+  --tracking-hero: -0.065em;
+  --tracking-tight: -0.02em;
+
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px;
+  --space-6: 24px; --space-8: 32px; --space-10: 40px; --space-12: 48px;
+
+  --radius-xs: 0px; --radius-sm: 0px; --radius-md: 0px; --radius-lg: 0px; --radius-xl: 0px; --radius-pill: 0px;
+
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --ease-spring: cubic-bezier(.34, 1.36, .64, 1);
+  --dur-fast: 140ms; --dur: 240ms; --dur-live: 300ms; --dur-slow: 420ms; --dur-enter: 600ms;
+  --dur-pulse: 1200ms; --dur-flash: 1500ms; --dur-shimmer: 2000ms;
+
+  color-scheme: light;
+  --bg: oklch(0.97 0.002 260);
+  --surface: oklch(1 0 0);
+  --glass: oklch(1 0 0 / .78);
+  --fill: oklch(0.2 0.005 260 / .05);
+  --fill-strong: oklch(0.2 0.005 260 / .09);
+  --fill-heavy: oklch(0.2 0.005 260 / .16);
+  --rule: oklch(0.2 0.005 260 / .09);
+  --ink: oklch(0.22 0.005 260);
+  --ink-2: oklch(0.52 0.008 260);
+  --ink-3: oklch(0.7 0.008 260);
+  --shimmer: oklch(1 0 0 / .55);
+  --shadow-sm: 0 1px 2px oklch(0 0 0 / .05);
+  --shadow: 0 1px 2px oklch(0 0 0 / .05), 0 12px 32px oklch(0 0 0 / .09);
+
+  --accent-l: var(--accent-ll, 0.56);
+  --accent: oklch(var(--accent-l) var(--accent-c) var(--accent-h));
+  --accent-hover: oklch(calc(var(--accent-l) - .06) var(--accent-c) var(--accent-h));
+  --accent-soft: oklch(var(--accent-l) var(--accent-c) var(--accent-h) / .14);
+  --accent-ink: oklch(min(calc(var(--accent-l) - .1), .52) var(--accent-c) var(--accent-h));
+  --on-accent: var(--accent-on, oklch(0.99 0 0));
+  --focus: 0 0 0 3px oklch(var(--accent-l) var(--accent-c) var(--accent-h) / .28);
+
+  --ok: oklch(0.64 0.12 152);
+  --warn: oklch(0.7 0.12 70);
+  --down: oklch(0.6 0.15 27);
+  --ok-soft: oklch(0.64 0.12 152 / .12);
+  --warn-soft: oklch(0.7 0.12 70 / .14);
+  --down-soft: oklch(0.6 0.15 27 / .12);
+
+  --globe-dot: oklch(0.32 0.005 260);
+  --globe-sphere-1: oklch(1 0 0);
+  --globe-sphere-2: oklch(0.975 0.002 260);
+  --globe-sphere-3: oklch(0.94 0.004 260);
+  --globe-edge: oklch(0.2 0.005 260 / .08);
+  --globe-shade: oklch(0.5 0.01 260 / .1);
+  --globe-marker: oklch(0.22 0.005 260);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: oklch(0.17 0.004 260);
+  --surface: oklch(0.21 0.004 260);
+  --glass: oklch(0.24 0.004 260 / .72);
+  --fill: oklch(1 0 0 / .06);
+  --fill-strong: oklch(1 0 0 / .1);
+  --fill-heavy: oklch(1 0 0 / .18);
+  --rule: oklch(1 0 0 / .09);
+  --ink: oklch(0.96 0.003 260);
+  --ink-2: oklch(0.72 0.006 260);
+  --ink-3: oklch(0.54 0.006 260);
+  --shimmer: oklch(1 0 0 / .08);
+  --shadow-sm: 0 1px 2px oklch(0 0 0 / .3);
+  --shadow: 0 1px 2px oklch(0 0 0 / .3), 0 16px 40px oklch(0 0 0 / .4);
+  --accent-l: var(--accent-ld, 0.72);
+  --accent: oklch(var(--accent-l) var(--accent-c) var(--accent-h));
+  --accent-hover: oklch(calc(var(--accent-l) + .06) var(--accent-c) var(--accent-h));
+  --accent-soft: oklch(var(--accent-l) var(--accent-c) var(--accent-h) / .16);
+  --accent-ink: oklch(max(calc(var(--accent-l) + .06), .8) var(--accent-c) var(--accent-h));
+  --on-accent: oklch(0.16 0.01 var(--accent-h));
+  --focus: 0 0 0 3px oklch(var(--accent-l) var(--accent-c) var(--accent-h) / .32);
+  --ok: oklch(0.74 0.12 152);
+  --warn: oklch(0.8 0.12 75);
+  --down: oklch(0.7 0.14 25);
+  --ok-soft: oklch(0.74 0.12 152 / .16);
+  --warn-soft: oklch(0.8 0.12 75 / .18);
+  --down-soft: oklch(0.7 0.14 25 / .16);
+  --globe-dot: oklch(0.82 0.01 260);
+  --globe-sphere-1: oklch(0.26 0.006 260);
+  --globe-sphere-2: oklch(0.2 0.005 260);
+  --globe-sphere-3: oklch(0.15 0.004 260);
+  --globe-edge: oklch(1 0 0 / .12);
+  --globe-shade: oklch(0 0 0 / .35);
+  --globe-marker: oklch(0.96 0.003 260);
+}
+
+:lang(ja) { --font-mono: "JetBrains Mono", "Hiragino Sans", "Noto Sans CJK JP", ui-monospace, monospace; }
+:lang(ko) { --font-mono: "JetBrains Mono", "Apple SD Gothic Neo", "Noto Sans CJK KR", ui-monospace, monospace; }

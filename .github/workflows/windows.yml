@@ -1,0 +1,89 @@
+name: Windows
+
+on:
+  push:
+    branches: [main, work]
+    paths:
+      - "apps/windows/**"
+      - "probe/**"
+      - "web/**"
+      - "design/**"
+      - ".github/workflows/windows.yml"
+  pull_request:
+    paths:
+      - "apps/windows/**"
+      - "probe/**"
+      - "web/**"
+      - "design/**"
+      - ".github/workflows/windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-pc-windows-msvc
+            arch: x64
+            native: true
+          - target: aarch64-pc-windows-msvc
+            arch: arm64
+            native: false
+    env:
+      RUST_VERSION: "1.95.0"
+      NODE_VERSION: "22.23.4"
+      CARGO_TERM_COLOR: always
+      CARGO_TARGET_DIR: ${{ github.workspace }}\apps\windows\.build\target
+      ORBIT_UI_DIST: ${{ github.workspace }}\web\dist-local
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build the page
+        working-directory: web
+        run: |
+          npm ci
+          npm run build:local
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install $env:RUST_VERSION --profile minimal --component clippy,rustfmt --target ${{ matrix.target }}
+          rustup default $env:RUST_VERSION
+
+      - name: Check formatting
+        if: matrix.native
+        working-directory: apps/windows
+        run: cargo fmt --check
+
+      - name: Lint
+        working-directory: apps/windows
+        run: cargo clippy --locked --target ${{ matrix.target }} --all-targets -- -D warnings
+
+      - name: Test
+        if: matrix.native
+        working-directory: apps/windows
+        run: cargo test --locked --target ${{ matrix.target }}
+
+      - name: Build
+        working-directory: apps/windows
+        run: cargo build --locked --release --target ${{ matrix.target }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: orbit-windows-${{ matrix.arch }}
+          path: apps/windows/.build/target/${{ matrix.target }}/release/orbit.exe
+          if-no-files-found: error

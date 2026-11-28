@@ -1,0 +1,27 @@
+[package]
+name = "orbit-serve"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+testing = []
+
+[dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+probe-core = { path = "../probe-core" }
+probe-ssh = { path = "../probe-ssh" }
+axum = { version = "0.7", default-features = false, features = ["http1", "json", "tokio", "ws"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net", "sync"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+p256 = { version = "0.13", default-features = false, features = ["ecdh", "std"] }
+aes-gcm = "0.10"
+hkdf = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.8"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

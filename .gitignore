@@ -1,0 +1,10 @@
+target/
+node_modules/
+dist-local/
+.build/
+.gradle/
+build/
+local.properties
+*.xcodeproj/
+DerivedData/
+.DS_Store

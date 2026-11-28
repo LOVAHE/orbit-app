@@ -1,0 +1,49 @@
+name: Orbit
+options:
+  bundleIdPrefix: io.drypeng
+  deploymentTarget:
+    macOS: "13.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: 0.1.0
+    CURRENT_PROJECT_VERSION: 1
+    SWIFT_VERSION: "5.0"
+    MACOSX_DEPLOYMENT_TARGET: "13.0"
+targets:
+  Orbit:
+    type: application
+    platform: macOS
+    sources:
+      - path: Orbit/Sources
+    settings:
+      base:
+        PRODUCT_NAME: Orbit
+        PRODUCT_BUNDLE_IDENTIFIER: io.drypeng.orbit
+        INFOPLIST_FILE: Orbit/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: Orbit/Orbit.entitlements
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        ENABLE_HARDENED_RUNTIME: YES
+        ARCHS: "$(ARCHS_STANDARD)"
+        SWIFT_INCLUDE_PATHS: "$(PROJECT_DIR)/OrbitCore"
+        LIBRARY_SEARCH_PATHS: "$(PROJECT_DIR)/.build/core"
+        OTHER_LDFLAGS: "-lorbit_local -liconv"
+        DEAD_CODE_STRIPPING: YES
+        COMBINE_HIDPI_IMAGES: YES
+      configs:
+        Debug:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+        Release:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: ""
+schemes:
+  Orbit:
+    build:
+      targets:
+        Orbit: all
+    run:
+      config: Debug
+    archive:
+      config: Release

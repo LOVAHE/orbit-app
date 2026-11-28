@@ -1,0 +1,17 @@
+[package]
+name = "probe-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+yaml-rust2 = { version = "0.13", default-features = false }
+
+[features]
+testing = []
+
+[dev-dependencies]
+probe-core = { path = ".", features = ["testing"] }

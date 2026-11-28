@@ -1,0 +1,42 @@
+name: Orbit
+options:
+  bundleIdPrefix: io.drypeng
+  deploymentTarget:
+    iOS: "16.0"
+  developmentLanguage: en
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: 0.1.0
+    CURRENT_PROJECT_VERSION: 1
+    SWIFT_VERSION: "5.0"
+targets:
+  Orbit:
+    type: application
+    platform: iOS
+    sources:
+      - path: Orbit
+    dependencies:
+      - framework: .build/OrbitCore.xcframework
+        embed: false
+      - sdk: libiconv.tbd
+    settings:
+      base:
+        PRODUCT_NAME: Orbit
+        PRODUCT_BUNDLE_IDENTIFIER: io.drypeng.orbit
+        INFOPLIST_FILE: Orbit/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        DEAD_CODE_STRIPPING: YES
+        CODE_SIGN_STYLE: Automatic
+        "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
+schemes:
+  Orbit:
+    build:
+      targets:
+        Orbit: all
+    run:
+      config: Debug
+    archive:
+      config: Release

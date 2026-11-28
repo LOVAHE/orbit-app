@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Orbit</string>
+    <string name="start_failed_title">Orbit could not start</string>
+    <string name="key_lost_title">Your saved data cannot be opened</string>
+    <string name="key_lost_message">The key that protects Orbit\'s data on this device is gone, so the servers and sign-ins saved here can no longer be read. You can erase them and start over, or quit and keep them.</string>
+    <string name="start_over">Start over</string>
+    <string name="quit">Quit</string>
+    <string name="save_failed">The file could not be saved.</string>
+    <string name="no_app">No app on this device can open this.</string>
+</resources>

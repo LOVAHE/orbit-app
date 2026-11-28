@@ -1,0 +1,258 @@
+@view-transition { navigation: auto; }
+
+::view-transition-old(root) { animation: m-vt-out var(--dur) var(--ease) both; }
+::view-transition-new(root) { animation: m-vt-in var(--dur) var(--ease) both; }
+::view-transition-group(orbit-server-title),
+::view-transition-group(orbit-server-dot) { animation-duration: var(--dur-slow); animation-timing-function: var(--ease); }
+
+@keyframes m-vt-out { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-12px); } }
+@keyframes m-vt-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes m-vt-back-out { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(12px); } }
+@keyframes m-vt-back-in { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: translateY(0); } }
+
+html[data-nav="back"]::view-transition-old(root) { animation-name: m-vt-back-out; }
+html[data-nav="back"]::view-transition-new(root) { animation-name: m-vt-back-in; }
+
+.m-page-enter { animation: m-vt-in var(--dur) var(--ease) both; }
+.m-page-enter-back { animation: m-vt-back-in var(--dur) var(--ease) both; }
+.m-page-leave { animation: m-vt-out var(--dur-fast) var(--ease) both; }
+
+.m-globe-enter { opacity: 0; }
+.m-globe-enter.m-in { opacity: 1; transition: opacity var(--dur-enter) var(--ease); }
+
+.m-stagger { opacity: 0; transform: translateY(8px); will-change: opacity, transform; }
+.m-stagger.m-in { opacity: 1; transform: translateY(0); transition: opacity var(--dur-slow) var(--ease), transform var(--dur-slow) var(--ease); }
+
+.callout {
+  opacity: 0;
+  transform: scale(.96);
+  pointer-events: none;
+  will-change: opacity, transform;
+  transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+.callout.from-left { transform-origin: left 22px; }
+.callout.from-right { transform-origin: right 22px; }
+.callout.m-open {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+  transition: opacity var(--dur) var(--ease-spring), transform var(--dur) var(--ease-spring);
+}
+
+.callout-stem {
+  position: absolute;
+  top: 21px;
+  left: -28px;
+  width: 28px;
+  height: 2px;
+  overflow: visible;
+  pointer-events: none;
+}
+.callout.from-right .callout-stem { left: auto; right: -28px; }
+.callout-stem line {
+  stroke: var(--ink-3);
+  stroke-width: 1;
+  stroke-dasharray: 28;
+  stroke-dashoffset: 28;
+  transition: stroke-dashoffset var(--dur-fast) var(--ease);
+}
+.callout.m-open .callout-stem line {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 180ms var(--ease);
+}
+
+.row { transition: background var(--dur) var(--ease), box-shadow var(--dur) var(--ease), padding var(--dur) var(--ease), margin var(--dur) var(--ease); }
+.row.flash-warn { animation: m-flash-warn var(--dur-flash) var(--ease); }
+.row.flash-down { animation: m-flash-down var(--dur-flash) var(--ease); }
+.row.flash-ok { animation: m-flash-ok var(--dur-flash) var(--ease); }
+
+@keyframes m-flash-warn { 0% { background: var(--warn-soft); } 100% { background: transparent; } }
+@keyframes m-flash-down { 0% { background: var(--down-soft); } 100% { background: transparent; } }
+@keyframes m-flash-ok { 0% { background: var(--ok-soft); } 100% { background: transparent; } }
+
+.odo { display: inline-flex; align-items: baseline; font-variant-numeric: tabular-nums; }
+.odo-col { display: inline-block; overflow: hidden; height: 1em; line-height: 1; vertical-align: baseline; position: relative; }
+.odo-track { display: flex; flex-direction: column; will-change: transform; transition: transform var(--dur-slow) var(--ease); }
+.odo-track i { font-style: normal; display: block; height: 1em; line-height: 1; text-align: center; }
+
+.seg { position: relative; }
+.seg-ind {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  border-radius: 0;
+  background: var(--surface);
+  box-shadow: 0 1px 3px oklch(0 0 0 / .1);
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform, width;
+  transition: transform var(--dur) var(--ease-spring), width var(--dur) var(--ease-spring);
+}
+.seg.has-ind a { position: relative; z-index: 1; transition: color var(--dur) var(--ease); }
+.seg.has-ind a.on { background: transparent; box-shadow: none; color: var(--ink); }
+
+.tabbar a svg { will-change: transform; }
+.tabbar a.pop svg { animation: m-tab-pop 260ms var(--ease); }
+@keyframes m-tab-pop {
+  0% { transform: scale(.9); }
+  55% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+
+.spark-svg { display: block; overflow: hidden; }
+.spark-track { will-change: transform; }
+.spark-track.slide { transition: transform var(--dur-live) var(--ease); }
+
+.sheet-bg { transform-origin: center top; will-change: transform; }
+.sheet-host { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; will-change: transform; touch-action: none; }
+.sheet-host .sheet-scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+
+html.m-theme-transition,
+html.m-theme-transition *,
+html.m-theme-transition *::before,
+html.m-theme-transition *::after {
+  transition-property: background-color, color, border-color, fill, stroke, box-shadow !important;
+  transition-duration: var(--dur) !important;
+  transition-timing-function: var(--ease) !important;
+}
+
+.conn-wrap { position: relative; overflow: hidden; }
+.conn-line { height: 2px; width: 100%; background: var(--fill); position: relative; overflow: hidden; }
+.conn-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
+  transition: transform var(--dur) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.conn-wrap.err .conn-fill { background: var(--down); }
+.conn-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding: 10px 0 12px;
+  font-size: var(--text-micro);
+  color: var(--ink-3);
+  align-items: center;
+}
+.conn-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  opacity: .55;
+  transition: opacity var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.conn-step .mark {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid var(--rule);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.conn-step.active { opacity: 1; color: var(--ink); font-weight: 550; }
+.conn-step.active .mark { border-color: var(--accent); background: var(--accent-soft); }
+.conn-step.done { opacity: 1; color: var(--ink-2); }
+.conn-step.done .mark { border-color: var(--ok); background: var(--ok); color: var(--on-accent); }
+.conn-step.err { opacity: 1; color: var(--down); font-weight: 600; }
+.conn-step.err .mark { border-color: var(--down); background: var(--down); color: var(--on-accent); }
+.conn-reason { margin-left: auto; color: var(--down); font-size: var(--text-sub); font-weight: 550; }
+
+.skel {
+  position: relative;
+  overflow: hidden;
+  background: var(--fill);
+  border-radius: var(--radius-xs);
+  color: transparent !important;
+  user-select: none;
+}
+.skel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent 0%, var(--shimmer) 50%, transparent 100%);
+  animation: m-shimmer var(--dur-shimmer) linear infinite;
+  will-change: transform;
+}
+@keyframes m-shimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+.segm i { transition: background var(--dur) var(--ease); }
+.cores i { transition: height var(--dur-live) var(--ease); }
+.stack-bar i { transition: width var(--dur-live) var(--ease); }
+.scrim { display: flex; opacity: 0; pointer-events: none; transition: opacity var(--dur) var(--ease); }
+.scrim.open { opacity: 1; pointer-events: auto; }
+.scrim .panel { transform: translateY(24px); opacity: 0; transition: transform var(--dur-slow) var(--ease), opacity var(--dur) var(--ease); }
+.scrim.open .panel { transform: none; opacity: 1; }
+.m-shake { animation: m-shake 360ms var(--ease); }
+@keyframes m-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-7px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(2px); } }
+.m-pop { animation: m-pop 220ms var(--ease-spring); }
+@keyframes m-pop { from { transform: scale(.82); opacity: .4; } to { transform: scale(1); opacity: 1; } }
+.m-busy { position: relative; overflow: hidden; pointer-events: none; }
+.m-busy::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 40%; background: var(--accent); animation: m-busy 1100ms var(--ease) infinite; }
+@keyframes m-busy { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.m-press { transition: transform var(--dur-fast) var(--ease); }
+.m-press:active { transform: scale(.985); }
+.vt-title { view-transition-name: orbit-server-title; }
+.vt-dot { view-transition-name: orbit-server-dot; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 100ms;
+    --dur: 140ms;
+    --dur-live: 140ms;
+    --dur-slow: 140ms;
+    --dur-enter: 140ms;
+  }
+  .m-stagger { transform: none; }
+  .m-stagger.m-in { transform: none; transition: opacity var(--dur-fast) linear; }
+  .callout, .callout.m-open { transform: none; transition: opacity var(--dur-fast) linear; }
+  .callout-stem line { stroke-dashoffset: 0; transition: opacity var(--dur-fast) linear; }
+  .seg-ind { transition: opacity var(--dur-fast) linear; }
+  .tabbar a.pop svg { animation: none; }
+  .dot.live { animation: none; }
+  .skel::after { animation: none; display: none; }
+  .odo-track { transition: none; }
+  .spark-track.slide { transition: none; }
+  .meter i { transition: none; }
+  ::view-transition-old(root), ::view-transition-new(root),
+  .m-page-enter, .m-page-enter-back, .m-page-leave { animation: none; }
+}
+
+html[data-motion="reduce"] {
+  --dur-fast: 100ms;
+  --dur: 140ms;
+  --dur-live: 140ms;
+  --dur-slow: 140ms;
+  --dur-enter: 140ms;
+}
+html[data-motion="reduce"] .m-stagger { transform: none; }
+html[data-motion="reduce"] .m-stagger.m-in { transform: none; transition: opacity var(--dur-fast) linear; }
+html[data-motion="reduce"] .callout,
+html[data-motion="reduce"] .callout.m-open { transform: none; transition: opacity var(--dur-fast) linear; }
+html[data-motion="reduce"] .callout-stem line { stroke-dashoffset: 0; transition: opacity var(--dur-fast) linear; }
+html[data-motion="reduce"] .seg-ind { transition: none; }
+html[data-motion="reduce"] .scrim .panel { transform: none; transition: opacity var(--dur-fast) linear; }
+html[data-motion="reduce"] .m-shake, html[data-motion="reduce"] .m-pop { animation: none; }
+html[data-motion="reduce"] .m-busy::after { animation: none; width: 100%; }
+html[data-motion="reduce"] .m-press:active { transform: none; }
+html[data-motion="reduce"] .flip-in { transition: none; }
+html[data-motion="reduce"] .flip-in > * { transition: none; }
+html[data-motion="reduce"] .tabbar a.pop svg { animation: none; }
+html[data-motion="reduce"] .dot.live { animation: none; }
+html[data-motion="reduce"] .skel::after { animation: none; display: none; }
+html[data-motion="reduce"] .odo-track { transition: none; }
+html[data-motion="reduce"] .spark-track.slide { transition: none; }
+html[data-motion="reduce"] .meter i { transition: none; }
+html[data-motion="reduce"] .m-page-enter,
+html[data-motion="reduce"] .m-page-enter-back,
+html[data-motion="reduce"] .m-page-leave { animation: none; }

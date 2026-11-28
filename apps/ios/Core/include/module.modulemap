@@ -1,0 +1,4 @@
+module OrbitCore {
+    header "orbit_local.h"
+    export *
+}

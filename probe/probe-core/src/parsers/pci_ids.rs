@@ -1,0 +1,37 @@
+pub fn lookup_nic(vendor_hex: &str, device_hex: &str) -> Option<&'static str> {
+    let v = vendor_hex.trim().trim_start_matches("0x").to_ascii_lowercase();
+    let d = device_hex.trim().trim_start_matches("0x").to_ascii_lowercase();
+    match (v.as_str(), d.as_str()) {
+        ("8086", "10fb") => Some("Intel 82599ES 10-Gigabit SFI/SFP+"),
+        ("8086", "1521") => Some("Intel I350 Gigabit Network Connection"),
+        ("8086", "1533") => Some("Intel I210 Gigabit Network Connection"),
+        ("8086", "1539") => Some("Intel I211 Gigabit Network Connection"),
+        ("8086", "1563") => Some("Intel X550 10-Gigabit Ethernet"),
+        ("8086", "1572") => Some("Intel X710 10GbE SFP+"),
+        ("8086", "159b") => Some("Intel E810-XXV 25GbE SFP28"),
+        ("8086", "15b7") => Some("Intel Ethernet Connection I219-LM"),
+        ("8086", "15b8") => Some("Intel Ethernet Connection I219-V"),
+        ("8086", "15f2") => Some("Intel Ethernet Controller I225-LM"),
+        ("8086", "15f3") => Some("Intel Ethernet Controller I225-V"),
+        ("8086", "125c") => Some("Intel Ethernet Controller I226-V"),
+        ("8086", "125b") => Some("Intel Ethernet Controller I226-LM"),
+        ("8086", "2725") => Some("Intel Wi-Fi 6E AX210"),
+        ("10ec", "8168") => Some("Realtek RTL8111/8168/8411 Gigabit Ethernet"),
+        ("10ec", "8125") => Some("Realtek RTL8125 2.5GbE Controller"),
+        ("10ec", "8126") => Some("Realtek RTL8126 5GbE Controller"),
+        ("15b3", "1003") => Some("Mellanox ConnectX-3"),
+        ("15b3", "1013") => Some("Mellanox ConnectX-4"),
+        ("15b3", "1015") => Some("Mellanox ConnectX-4 Lx"),
+        ("15b3", "1017") => Some("Mellanox ConnectX-5"),
+        ("15b3", "101d") => Some("Mellanox ConnectX-6 Dx"),
+        ("14e4", "165f") => Some("Broadcom NetXtreme BCM5720 Gigabit Ethernet"),
+        ("14e4", "16d7") => Some("Broadcom BCM57414 NetXtreme-E 10Gb/25Gb"),
+        ("1af4", "1000") => Some("Virtio network device"),
+        ("1af4", "1041") => Some("Virtio 1.0 network device"),
+        ("15ad", "07b0") => Some("VMware VMXNET3 Ethernet Controller"),
+        ("1d6a", "07b1") => Some("Marvell AQtion AQC107 10GbE"),
+        ("1d6a", "14c0") => Some("Marvell AQtion AQC113 10GbE"),
+        ("14c3", "7961") => Some("MediaTek MT7921 Wi-Fi 6"),
+        _ => None,
+    }
+}

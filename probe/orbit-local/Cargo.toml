@@ -1,0 +1,27 @@
+[package]
+name = "orbit-local"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+build = "build.rs"
+
+[lib]
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[features]
+embed-ui = []
+
+[dependencies]
+orbit-serve = { path = "../orbit-serve" }
+probe-ssh = { path = "../probe-ssh" }
+axum = { version = "0.7", default-features = false, features = ["http1", "json", "tokio", "ws"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net", "sync"] }
+tower-http = { version = "0.6", features = ["fs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+hkdf = "0.12"
+sha2 = "0.10"
+
+[dev-dependencies]
+orbit-serve = { path = "../orbit-serve", features = ["testing"] }
