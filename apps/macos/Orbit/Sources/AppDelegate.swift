@@ -7,6 +7,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windowController: MainWindowController?
     private var running = false
     private var resuming = false
+    private var directory: URL?
+    private var key: Data?
 
     static func main() {
         let application = NSApplication.shared
@@ -55,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func launch() async {
-        guard let controller = windowController else {
+        guard windowController != nil else {
             return
         }
         do {
@@ -64,10 +66,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSApp.terminate(nil)
                 return
             }
-            let token = Secrets.token()
-            let port = try Core.start(dataDirectory: directory, dataKey: key, token: token)
-            running = true
-            controller.webController.load(port: port, token: token)
+            self.directory = directory
+            self.key = key
+            try start()
+        } catch {
+            fail(error)
+        }
+    }
+
+    private func start() throws {
+        guard let controller = windowController, let directory, let key else {
+            return
+        }
+        let token = Secrets.token()
+        let port = try Core.start(dataDirectory: directory, dataKey: key, token: token)
+        running = true
+        controller.webController.load(port: port, token: token)
+    }
+
+    private func restart() {
+        Core.stop()
+        running = false
+        do {
+            try start()
         } catch {
             fail(error)
         }
@@ -117,10 +138,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         resuming = true
         Task.detached {
-            _ = try? Core.resume()
+            let resumed = (try? Core.resume()) != nil
             await MainActor.run {
                 self.resuming = false
-                self.windowController?.webController.dispatchResume()
+                if resumed {
+                    self.windowController?.webController.dispatchResume()
+                } else {
+                    self.restart()
+                }
             }
         }
     }

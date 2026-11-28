@@ -53,23 +53,29 @@ fn start() -> i32 {
     let Some(data_key) = unlock(&paths) else {
         return 0;
     };
-    let token = secret::token();
-    let config = orbit_local::Config {
-        data_dir: paths.data.clone(),
-        data_key,
-        token: token.clone(),
-        ui_dir: None,
-        version: env!("CARGO_PKG_VERSION").to_string(),
-        platform: "windows".to_string(),
+    let launch = {
+        let data_dir = paths.data.clone();
+        move || {
+            let token = secret::token();
+            let config = orbit_local::Config {
+                data_dir: data_dir.clone(),
+                data_key,
+                token: token.clone(),
+                ui_dir: None,
+                version: env!("CARGO_PKG_VERSION").to_string(),
+                platform: "windows".to_string(),
+            };
+            orbit_local::start(config).map(|port| (port, token))
+        }
     };
-    let port = match orbit_local::start(config) {
-        Ok(port) => port,
+    let (port, token) = match launch() {
+        Ok(started) => started,
         Err(e) => {
             dialog::error(None, "Orbit couldn't start", &e);
             return 1;
         }
     };
-    let code = window::run(&paths, port, token);
+    let code = window::run(&paths, port, token, Box::new(launch));
     orbit_local::stop();
     code
 }

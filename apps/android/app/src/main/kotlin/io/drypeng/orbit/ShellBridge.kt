@@ -1,8 +1,13 @@
 package io.drypeng.orbit
 
-import android.webkit.JavascriptInterface
+import android.net.Uri
+import android.webkit.WebView
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebViewCompat
+import org.json.JSONObject
 
-internal class ShellBridge(private val host: Host) {
+internal class ShellBridge(private val host: Host) : WebViewCompat.WebMessageListener {
     interface Host {
         fun save(id: String, name: String)
 
@@ -17,21 +22,23 @@ internal class ShellBridge(private val host: Host) {
         fun insets(): String
     }
 
-    @JavascriptInterface
-    fun save(id: String, name: String) = host.save(id, name)
-
-    @JavascriptInterface
-    fun copy(text: String) = host.copy(text)
-
-    @JavascriptInterface
-    fun open(url: String) = host.open(url)
-
-    @JavascriptInterface
-    fun haptic(kind: String) = host.haptic(kind)
-
-    @JavascriptInterface
-    fun theme(name: String) = host.theme(name == "dark")
-
-    @JavascriptInterface
-    fun insets(): String = host.insets()
+    override fun onPostMessage(
+        view: WebView,
+        message: WebMessageCompat,
+        sourceOrigin: Uri,
+        isMainFrame: Boolean,
+        replyProxy: JavaScriptReplyProxy,
+    ) {
+        if (!isMainFrame || !Engine.isCore(sourceOrigin.scheme, sourceOrigin.host, sourceOrigin.port)) return
+        val data = message.data ?: return
+        val json = runCatching { JSONObject(data) }.getOrNull() ?: return
+        when (json.optString("op")) {
+            "save" -> host.save(json.optString("id"), json.optString("name"))
+            "copy" -> host.copy(json.optString("text"))
+            "open" -> host.open(json.optString("url"))
+            "haptic" -> host.haptic(json.optString("kind"))
+            "theme" -> host.theme(json.optString("name") == "dark")
+            "insets" -> replyProxy.postMessage(host.insets())
+        }
+    }
 }

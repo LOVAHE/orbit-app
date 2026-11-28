@@ -10,7 +10,7 @@ use std::rc::Rc;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     ICoreWebView2, ICoreWebView2Controller, COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC,
 };
-use windows::core::{w, BOOL, PCWSTR};
+use windows::core::{w, BOOL, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
     DwmSetWindowAttribute, DWMWA_CAPTION_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWINDOWATTRIBUTE,
@@ -34,7 +34,8 @@ const DWMWA_USE_IMMERSIVE_DARK_MODE_OLD: DWMWINDOWATTRIBUTE = DWMWINDOWATTRIBUTE
 
 pub struct Shell {
     pub hwnd: HWND,
-    pub token: String,
+    token: RefCell<String>,
+    relaunch: Box<dyn Fn() -> Result<(u16, String), String>>,
     pub policy: RefCell<Policy>,
     pub controller: RefCell<Option<ICoreWebView2Controller>>,
     pub webview: RefCell<Option<ICoreWebView2>>,
@@ -46,6 +47,10 @@ pub struct Shell {
 impl Shell {
     pub fn origin(&self) -> Origin {
         self.policy.borrow().origin().clone()
+    }
+
+    pub fn enter_url(&self) -> String {
+        self.origin().enter_url(&self.token.borrow())
     }
 
     pub fn dark(&self) -> bool {
@@ -167,6 +172,24 @@ impl Shell {
     fn resume(&self) {
         if orbit_local::resume().is_ok() {
             self.script(bridge::RESUME);
+        } else {
+            self.restart();
+        }
+    }
+
+    fn restart(&self) {
+        orbit_local::stop();
+        match (self.relaunch)() {
+            Ok((port, token)) => {
+                *self.policy.borrow_mut() = Policy::new(Origin::local(port));
+                *self.token.borrow_mut() = token;
+                if let Some(webview) = self.webview.borrow().as_ref() {
+                    unsafe {
+                        let _ = webview.Navigate(&HSTRING::from(self.enter_url().as_str()));
+                    }
+                }
+            }
+            Err(e) => tasks::post(Task::Fatal(e)),
         }
     }
 
@@ -217,7 +240,7 @@ impl Shell {
             }
         };
         let port = self.origin().port();
-        let token = self.token.clone();
+        let token = self.token.borrow().clone();
         std::thread::spawn(move || {
             let result = std::fs::File::create(&path).and_then(|file| {
                 let mut writer = std::io::BufWriter::new(file);
@@ -241,7 +264,12 @@ fn shell() -> Option<Rc<Shell>> {
     SHELL.with(|s| s.borrow().clone())
 }
 
-pub fn run(paths: &Paths, port: u16, token: String) -> i32 {
+pub fn run(
+    paths: &Paths,
+    port: u16,
+    token: String,
+    relaunch: Box<dyn Fn() -> Result<(u16, String), String>>,
+) -> i32 {
     unsafe {
         let Ok(module) = GetModuleHandleW(None) else {
             return 1;
@@ -293,7 +321,8 @@ pub fn run(paths: &Paths, port: u16, token: String) -> i32 {
         };
         let shell = Rc::new(Shell {
             hwnd,
-            token: token.clone(),
+            token: RefCell::new(token),
+            relaunch,
             policy: RefCell::new(Policy::new(Origin::local(port))),
             controller: RefCell::new(None),
             webview: RefCell::new(None),
@@ -309,7 +338,7 @@ pub fn run(paths: &Paths, port: u16, token: String) -> i32 {
         }
         let _ = UpdateWindow(hwnd);
         let _ = WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
-        if let Err(e) = view::create(shell.clone(), &paths.webview, &token) {
+        if let Err(e) = view::create(shell.clone(), &paths.webview) {
             dialog::error(Some(hwnd), "Orbit couldn't start", &e.message());
             let _ = DestroyWindow(hwnd);
         }

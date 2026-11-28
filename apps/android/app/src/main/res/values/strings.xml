@@ -7,5 +7,6 @@
     <string name="start_over">Start over</string>
     <string name="quit">Quit</string>
     <string name="save_failed">The file could not be saved.</string>
+    <string name="webview_too_old">The Android System WebView on this device is too old for Orbit. Update Android System WebView from Google Play, then open Orbit again.</string>
     <string name="no_app">No app on this device can open this.</string>
 </resources>

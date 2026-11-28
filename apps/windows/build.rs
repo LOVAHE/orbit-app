@@ -6,5 +6,12 @@ fn main() {
         embed_resource::compile("res/orbit.rc", embed_resource::NONE)
             .manifest_required()
             .unwrap();
+        match std::env::var("CARGO_CFG_TARGET_ENV").as_deref() {
+            Ok("msvc") => println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800"),
+            Ok("gnu") if std::env::var("CARGO_CFG_TARGET_ABI").as_deref() == Ok("llvm") => {
+                println!("cargo:rustc-link-arg-bins=-Wl,--dependent-load-flag=0x800")
+            }
+            _ => {}
+        }
     }
 }

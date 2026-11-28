@@ -7,6 +7,11 @@ final class WebViewController: UIViewController {
     private var launched = false
     private var entered = false
     private var entryURL: URL?
+    private var suspended = false
+    private var blanking = false
+    private var backgroundTask = UIBackgroundTaskIdentifier.invalid
+    private var graceTimer: DispatchWorkItem?
+    private static let backgroundGrace: TimeInterval = 20
     lazy var bridge = Bridge()
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
@@ -85,6 +90,15 @@ final class WebViewController: UIViewController {
     }
 
     func resume() {
+        cancelGrace()
+        if suspended {
+            suspended = false
+            blanking = false
+            endBackgroundTask()
+            launch()
+            return
+        }
+        endBackgroundTask()
         guard Core.shared.port != nil else { return }
         switch Core.shared.resume() {
         case .success:
@@ -92,6 +106,23 @@ final class WebViewController: UIViewController {
         case .failure:
             restart()
         }
+    }
+
+    func enterBackground() {
+        guard Core.shared.port != nil, backgroundTask == .invalid else { return }
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Orbit") { [weak self] in
+            self?.suspendCore()
+            self?.endBackgroundTask()
+        }
+        guard backgroundTask != .invalid else {
+            suspendCore()
+            return
+        }
+        let timer = DispatchWorkItem { [weak self] in
+            self?.suspendCore()
+        }
+        graceTimer = timer
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.backgroundGrace, execute: timer)
     }
 
     func goBack() {
@@ -109,6 +140,11 @@ final class WebViewController: UIViewController {
     }
 
     func pageDidFinish() {
+        if blanking, webView.url?.scheme == "about" {
+            blanking = false
+            endBackgroundTask()
+            return
+        }
         guard let url = webView.url, isCoreOrigin(url) else { return }
         if url.path.hasPrefix("/app") {
             entered = true
@@ -116,6 +152,7 @@ final class WebViewController: UIViewController {
     }
 
     func pageDidFail(_ error: Error) {
+        guard !suspended else { return }
         let error = error as NSError
         let unreachable: Set<Int> = [
             NSURLErrorCannotConnectToHost,
@@ -127,7 +164,11 @@ final class WebViewController: UIViewController {
     }
 
     func reloadAfterCrash() {
-        guard let port = Core.shared.port else { return }
+        guard !suspended, Core.shared.port != nil else { return }
+        guard case .success(let port) = Core.shared.resume() else {
+            restart()
+            return
+        }
         if !entered, let entryURL {
             webView.load(URLRequest(url: entryURL))
         } else if let url = URL(string: "http://127.0.0.1:\(port)/app/") {
@@ -193,6 +234,36 @@ final class WebViewController: UIViewController {
     private func restart() {
         Core.shared.stop()
         launch()
+    }
+
+    private func suspendCore() {
+        cancelGrace()
+        guard !suspended else { return }
+        Core.shared.stop()
+        suspended = true
+        entered = false
+        entryURL = nil
+        blanking = true
+        webView.stopLoading()
+        if let blank = URL(string: "about:blank") {
+            webView.load(URLRequest(url: blank))
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self, self.blanking else { return }
+            self.blanking = false
+            self.endBackgroundTask()
+        }
+    }
+
+    private func cancelGrace() {
+        graceTimer?.cancel()
+        graceTimer = nil
+    }
+
+    private func endBackgroundTask() {
+        guard backgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTask)
+        backgroundTask = .invalid
     }
 
     private func showFailure(_ message: String) {

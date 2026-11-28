@@ -30,35 +30,37 @@ jobs:
       ANDROID_BUILD_TOOLS: "build-tools;37.0.0"
       ANDROID_NDK: "ndk;30.0.16248370"
       CARGO_NDK_VERSION: "4.1.2"
+      RUST_VERSION: "1.95.0"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Log
         run: |
           printf '[ -n "${ORBIT_LOGGED:-}" ] || { export ORBIT_LOGGED=1; exec > >(tee -a "%s/build.log") 2>&1; }\n' "$RUNNER_TEMP" > "$RUNNER_TEMP/log.sh"
           echo "BASH_ENV=$RUNNER_TEMP/log.sh" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "21"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22.12.0"
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: "1.95.0"
-          targets: aarch64-linux-android,x86_64-linux-android
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup target add --toolchain "$RUST_VERSION" aarch64-linux-android x86_64-linux-android
+          rustup default "$RUST_VERSION"
 
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           packages: platform-tools ${{ env.ANDROID_PLATFORM }} ${{ env.ANDROID_BUILD_TOOLS }} ${{ env.ANDROID_NDK }}
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -67,7 +69,9 @@ jobs:
             apps/android/.build/target
           key: android-cargo-${{ hashFiles('apps/android/corejni/Cargo.lock') }}
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: basic
 
       - name: Install cargo-ndk
         run: |
@@ -75,14 +79,37 @@ jobs:
             cargo install --locked --force cargo-ndk --version "$CARGO_NDK_VERSION"
           fi
 
+      - name: Create a signing key for this run
+        run: |
+          store="$RUNNER_TEMP/release.p12"
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$store" -storepass "$password" -keypass "$password" \
+            -alias orbit -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=Orbit"
+          {
+            echo "ORBIT_RELEASE_STORE_FILE=$store"
+            echo "ORBIT_RELEASE_STORE_PASSWORD=$password"
+            echo "ORBIT_RELEASE_KEY_ALIAS=orbit"
+            echo "ORBIT_RELEASE_KEY_PASSWORD=$password"
+          } >> "$GITHUB_ENV"
+
       - name: Build
         working-directory: apps/android
-        run: ./gradlew assembleDebug --console=plain
+        run: ./gradlew assembleRelease --console=plain
 
-      - uses: actions/upload-artifact@v4
+      - name: Check the package
+        run: |
+          apk=apps/android/app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk"
+          if "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump xmltree --file AndroidManifest.xml "$apk" | grep -q "android:debuggable"; then
+            echo "::error::the release package is debuggable"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: orbit-android-debug
-          path: apps/android/app/build/outputs/apk/debug/*.apk
+          name: orbit-android-release
+          path: apps/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
       - name: Report

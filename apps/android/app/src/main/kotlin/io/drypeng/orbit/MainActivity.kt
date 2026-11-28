@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity(), ShellBridge.Host {
             val failure = runCatching { Engine.resume() }.exceptionOrNull()
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
-                if (failure != null) fail(failure.message)
+                if (failure != null) restart()
                 else webView?.evaluateJavascript(RESUME_SCRIPT, null)
             }
         }
@@ -142,6 +142,18 @@ class MainActivity : ComponentActivity(), ShellBridge.Host {
         webView = null
         if (isFinishing && !isChangingConfigurations) Engine.worker.execute { Engine.stop() }
         super.onDestroy()
+    }
+
+    private fun restart() {
+        webView?.let {
+            root.removeView(it)
+            it.destroy()
+        }
+        webView = null
+        Engine.worker.execute {
+            Engine.stop()
+            runOnUiThread { if (!isDestroyed) boot() }
+        }
     }
 
     private fun boot() {
@@ -203,8 +215,12 @@ class MainActivity : ComponentActivity(), ShellBridge.Host {
             .show()
     }
 
-    @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
+    @SuppressLint("SetJavaScriptEnabled")
     private fun show(url: String) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            fail(getString(R.string.webview_too_old))
+            return
+        }
         val view = ShellWebView(this)
         view.setBackgroundColor(pageColor(dark))
         view.overScrollMode = View.OVER_SCROLL_NEVER
@@ -223,7 +239,7 @@ class MainActivity : ComponentActivity(), ShellBridge.Host {
             mediaPlaybackRequiresUserGesture = true
             safeBrowsingEnabled = false
         }
-        view.addJavascriptInterface(ShellBridge(this), BRIDGE)
+        WebViewCompat.addWebMessageListener(view, BRIDGE, setOf(Engine.origin), ShellBridge(this))
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(view, shellScript, setOf(Engine.origin))
             injectOnStart = false

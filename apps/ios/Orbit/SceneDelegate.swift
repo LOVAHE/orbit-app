@@ -22,4 +22,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func sceneWillEnterForeground(_ scene: UIScene) {
         controller?.resume()
     }
+
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        controller?.enterBackground()
+    }
 }

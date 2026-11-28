@@ -3,8 +3,11 @@ import Foundation
 enum DataDirectory {
     static func url() throws -> URL {
         let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        let directory = support.appendingPathComponent("Orbit", isDirectory: true)
+        var directory = support.appendingPathComponent("Orbit", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try directory.setResourceValues(values)
         return directory
     }
 

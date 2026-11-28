@@ -10,6 +10,7 @@ val pageSource: File = repoDir.resolve("web")
 val coreAbis: List<String> =
     providers.gradleProperty("orbit.abis").getOrElse("arm64-v8a,x86_64").split(',').map { it.trim() }.filter { it.isNotEmpty() }
 val buildPage: Boolean = providers.gradleProperty("orbit.buildPage").getOrElse("true").toBoolean()
+val releaseStoreFile: String? = providers.environmentVariable("ORBIT_RELEASE_STORE_FILE").orNull
 
 android {
     namespace = "io.drypeng.orbit"
@@ -27,8 +28,22 @@ android {
         }
     }
 
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = providers.environmentVariable("ORBIT_RELEASE_STORE_PASSWORD").get()
+                keyAlias = providers.environmentVariable("ORBIT_RELEASE_KEY_ALIAS").get()
+                keyPassword = providers.environmentVariable("ORBIT_RELEASE_KEY_PASSWORD").get()
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (releaseStoreFile != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))

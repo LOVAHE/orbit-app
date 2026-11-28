@@ -64,7 +64,7 @@ fn fatal(reason: impl Into<String>) {
     tasks::post(Task::Fatal(reason.into()));
 }
 
-pub fn create(shell: Rc<Shell>, user_data: &Path, token: &str) -> windows::core::Result<()> {
+pub fn create(shell: Rc<Shell>, user_data: &Path) -> windows::core::Result<()> {
     std::fs::create_dir_all(user_data).map_err(|e| {
         windows::core::Error::new(
             windows::core::HRESULT::from_win32(e.raw_os_error().unwrap_or(0) as u32),
@@ -77,7 +77,6 @@ pub fn create(shell: Rc<Shell>, user_data: &Path, token: &str) -> windows::core:
         options.set_are_browser_extensions_enabled(false);
     }
     let options: ICoreWebView2EnvironmentOptions = options.into();
-    let enter = shell.origin().enter_url(token);
     let hwnd = shell.hwnd;
     let environment_done = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(
         move |result, environment| {
@@ -98,7 +97,7 @@ pub fn create(shell: Rc<Shell>, user_data: &Path, token: &str) -> windows::core:
                         .and_then(|()| {
                             controller.ok_or_else(|| windows::core::Error::from(E_POINTER))
                         })
-                        .and_then(|controller| attach(&shell, controller, enter));
+                        .and_then(|controller| attach(&shell, controller));
                     if let Err(e) = ready {
                         fatal(format!(
                             "The web view could not be created.\n\n{}",
@@ -121,11 +120,7 @@ pub fn create(shell: Rc<Shell>, user_data: &Path, token: &str) -> windows::core:
     }
 }
 
-fn attach(
-    shell: &Rc<Shell>,
-    controller: ICoreWebView2Controller,
-    enter: String,
-) -> windows::core::Result<()> {
+fn attach(shell: &Rc<Shell>, controller: ICoreWebView2Controller) -> windows::core::Result<()> {
     unsafe {
         set_background(&controller, shell.dark());
         let mut rect = RECT::default();
@@ -136,31 +131,8 @@ fn attach(
         configure(&webview)?;
         let mut token = 0i64;
 
-        let s = shell.clone();
-        webview.add_NavigationStarting(
-            &NavigationStartingEventHandler::create(Box::new(move |_, args| {
-                let Some(args) = args else { return Ok(()) };
-                let uri = read(|p| args.Uri(p));
-                let mut kind = COREWEBVIEW2_NAVIGATION_KIND_NEW_DOCUMENT;
-                if let Ok(args3) = args.cast::<ICoreWebView2NavigationStartingEventArgs3>() {
-                    let _ = args3.NavigationKind(&mut kind);
-                }
-                let decision = s
-                    .policy
-                    .borrow_mut()
-                    .navigation(&uri, kind == COREWEBVIEW2_NAVIGATION_KIND_BACK_OR_FORWARD);
-                match decision {
-                    Navigation::Allow => {}
-                    Navigation::Browser(url) => {
-                        args.SetCancel(true)?;
-                        tasks::post(Task::Browser(url));
-                    }
-                    Navigation::Block => args.SetCancel(true)?,
-                }
-                Ok(())
-            })),
-            &mut token,
-        )?;
+        webview.add_NavigationStarting(&navigation_handler(shell), &mut token)?;
+        webview.add_FrameNavigationStarting(&navigation_handler(shell), &mut token)?;
 
         let s = shell.clone();
         webview.add_NewWindowRequested(
@@ -282,7 +254,7 @@ fn attach(
                         return Ok(());
                     }
                     if let Some(webview) = s.webview.borrow().as_ref() {
-                        webview.Navigate(&HSTRING::from(enter.as_str()))?;
+                        webview.Navigate(&HSTRING::from(s.enter_url().as_str()))?;
                     }
                     if let Some(controller) = s.controller.borrow().as_ref() {
                         let _ = controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
@@ -294,6 +266,31 @@ fn attach(
         shell.fit();
     }
     Ok(())
+}
+
+fn navigation_handler(shell: &Rc<Shell>) -> ICoreWebView2NavigationStartingEventHandler {
+    let s = shell.clone();
+    NavigationStartingEventHandler::create(Box::new(move |_, args| unsafe {
+        let Some(args) = args else { return Ok(()) };
+        let uri = read(|p| args.Uri(p));
+        let mut kind = COREWEBVIEW2_NAVIGATION_KIND_NEW_DOCUMENT;
+        if let Ok(args3) = args.cast::<ICoreWebView2NavigationStartingEventArgs3>() {
+            let _ = args3.NavigationKind(&mut kind);
+        }
+        let decision = s
+            .policy
+            .borrow_mut()
+            .navigation(&uri, kind == COREWEBVIEW2_NAVIGATION_KIND_BACK_OR_FORWARD);
+        match decision {
+            Navigation::Allow => {}
+            Navigation::Browser(url) => {
+                args.SetCancel(true)?;
+                tasks::post(Task::Browser(url));
+            }
+            Navigation::Block => args.SetCancel(true)?,
+        }
+        Ok(())
+    }))
 }
 
 fn configure(webview: &ICoreWebView2) -> windows::core::Result<()> {
