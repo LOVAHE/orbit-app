@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -96,10 +96,16 @@ jobs:
           cd "$RUNNER_TEMP"
           rm -rf ipa-check && mkdir ipa-check
           unzip -q "$GITHUB_WORKSPACE/apps/ios/build/Orbit.ipa" -d ipa-check
+          bsdtar -tf "$GITHUB_WORKSPACE/apps/ios/build/Orbit.ipa" > /dev/null
+          rm -rf ipa-ditto && mkdir ipa-ditto
+          ditto -x -k "$GITHUB_WORKSPACE/apps/ios/build/Orbit.ipa" ipa-ditto
+          test -f ipa-ditto/Payload/Orbit.app/Info.plist
           app=ipa-check/Payload/Orbit.app
           codesign --verify --verbose=2 "$app"
           body=$(
             ls -l "$GITHUB_WORKSPACE/apps/ios/build/Orbit.ipa" | awk '{print "ipa bytes " $5}'
+            shasum -a 256 "$GITHUB_WORKSPACE/apps/ios/build/Orbit.ipa" | awk '{print "sha256 " $1}'
+            zipinfo -v "$GITHUB_WORKSPACE/apps/ios/build/Orbit.ipa" | grep -E "compression method|general purpose|extra field|file system or operating system of origin|version of encoding software" | sort | uniq -c | sort -rn | head -n 12
             find ipa-check -maxdepth 3 | sort | head -n 40
             lipo -info "$app/Orbit"
             /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :CFBundleExecutable" -c "Print :MinimumOSVersion" -c "Print :CFBundleShortVersionString" "$app/Info.plist"
@@ -115,6 +121,14 @@ jobs:
           path: apps/ios/build/Orbit.ipa
           archive: false
           if-no-files-found: error
+
+      - name: Publish to the draft release
+        if: github.ref == 'refs/heads/work'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view work-builds > /dev/null 2>&1 || gh release create work-builds --draft --target work --title "Work builds" --notes "" || true
+          gh release upload work-builds apps/ios/build/Orbit.ipa --clobber
 
       - name: Report
         if: failure()
