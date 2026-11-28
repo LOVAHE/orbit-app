@@ -88,7 +88,7 @@ if [ -n "$JD" ]; then
   printf 'want %s\n' "$N"
   if [ -n "$K" ]; then
     sec "logs.counts"
-    { "$@" journalctl --no-pager -o json --output-fields=PRIORITY,SYSLOG_IDENTIFIER,_SYSTEMD_UNIT -r -n 20000 ${RA:+"$RA"} 2>/dev/null || true; } | awk -v L="$L" -v T="$ST" -v V="$SV" '
+    CNT='
       {
         p = ""; id = ""; un = ""
         if (match($0, /"PRIORITY":"[0-9]"/)) p = substr($0, RSTART + 12, 1)
@@ -96,19 +96,26 @@ if [ -n "$JD" ]; then
         if (match($0, /"_SYSTEMD_UNIT":"[^"]*"/)) un = substr($0, RSTART + 17, RLENGTH - 18)
         c = "i"; if (p != "" && p + 0 <= 3) c = "e"; else if (p == "4") c = "w"
         s = ""; if (id != "") s = "t:" id; else if (un != "") s = "u:" un
-        ins = T == "" || (T == "t" && id == V) || (T == "u" && un == V)
         inl = L == "" || c == L
         n++
-        if (ins) lv[c]++
-        if (inl && s != "") sc[s]++
-        if (ins && inl) m++
+        if (M != "s") lv[c]++
+        if (M != "o" && inl && s != "") sc[s]++
+        if (M != "s" && inl) m++
       }
       END {
-        print "scan " n + 0
-        print "match " m + 0
-        for (k in lv) print "level " k " " lv[k]
-        for (k in sc) print "src " sc[k] " " k
+        if (M != "s") {
+          print "scan " n + 0
+          print "match " m + 0
+          for (k in lv) print "level " k " " lv[k]
+        }
+        if (M != "o") for (k in sc) print "src " sc[k] " " k
       }'
+    if [ -n "$ST" ]; then
+      { "$@" journalctl --no-pager -o json --output-fields=PRIORITY,SYSLOG_IDENTIFIER,_SYSTEMD_UNIT -r -n 20000 ${RA:+"$RA"} "-$ST" "$SV" 2>/dev/null || true; } | awk -v L="$L" -v M=o "$CNT"
+      { "$@" journalctl --no-pager -o json --output-fields=PRIORITY,SYSLOG_IDENTIFIER,_SYSTEMD_UNIT -r -n 20000 ${RA:+"$RA"} 2>/dev/null || true; } | awk -v L="$L" -v M=s "$CNT"
+    else
+      { "$@" journalctl --no-pager -o json --output-fields=PRIORITY,SYSLOG_IDENTIFIER,_SYSTEMD_UNIT -r -n 20000 ${RA:+"$RA"} 2>/dev/null || true; } | awk -v L="$L" -v M=a "$CNT"
+    fi
   fi
   printf '@@end\n'
   exit 0

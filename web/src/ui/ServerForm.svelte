@@ -119,12 +119,9 @@
       <textarea id="f-key" class:pw={!!key.trim() && !isKey(key)} placeholder={s ? "••••••••••••" : t("app.key")} spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" bind:value={key}></textarea>
       <div class="err" id="err">{error}</div>
       <div class="two">
+        {#if !s}<button type="button" class="btn btn-secondary" id="f-x" onclick={onclose}><Icon name="arrowLeft" size={14} /></button>{/if}
         <button type="button" class="btn btn-primary" class:m-busy={busy} id="f-add" onclick={save}>{s ? t("app.save") : t("add")}</button>
-        {#if s}
-          <button type="button" class="btn btn-danger" id="f-rm" onclick={remove}>{t("m.remove")}</button>
-        {:else}
-          <button type="button" class="btn btn-secondary" id="f-x" onclick={onclose}><Icon name="arrowLeft" size={14} /></button>
-        {/if}
+        {#if s}<button type="button" class="btn btn-danger" id="f-rm" onclick={remove}>{t("m.remove")}</button>{/if}
       </div>
     </div>
   </div>

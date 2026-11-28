@@ -173,7 +173,7 @@
         <span class="m" id="acount">{chosen.length} / {servers.length}</span>
       </div>
       {#if editing && kinds.length}
-        <div class="arow0"><Tags nid="atags" cls="atags" attr="agent" label={t("ag.agents")} split={false} tags={kinds.map(k => ({ k: k.id, label: k.name, n: holders(k.id).length }))} on={tagOn} onpick={tag} /></div>
+        <div class="arow0"><Tags nid="atags" cls="atags" attr="agent" label={t("ag.agents")} tags={kinds.map(k => ({ k: k.id, label: k.name, n: holders(k.id).length }))} on={tagOn} onpick={tag} /></div>
       {/if}
       {#each servers as s (s.id)}
         {@const list = chatAgents(s.id)}

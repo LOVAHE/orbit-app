@@ -82,6 +82,7 @@
     const m = landMask();
     const pts = o.style === "dots" ? dots(o.dotCount) : null;
     const RAD = Math.PI / 180;
+    const SHADES = 12;
     const unit = pts ? new Float64Array(pts.length * 3) : null;
     if (pts) for (let i = 0; i < pts.length; i++) {
       const lon = pts[i][0] * RAD, lat = pts[i][1] * RAD, cosLat = Math.cos(lat);
@@ -94,6 +95,8 @@
     let paused = false;
     let hovered = false;
     let dragging = false;
+    let shade = null;
+    let spot = null;
     let hidden = document.hidden;
     let offscreen = false;
     let vel = [0, 0];
@@ -175,20 +178,35 @@
       const center = [-rot[0], -rot[1]];
       if (o.style === "dots") {
         ctx.fillStyle = c.dot;
-        const step = dragging && pts.length > 16000 ? 2 : 1;
-        const dotScale = step === 2 ? o.dotSize * 1.15 : o.dotSize;
+        const dotScale = o.dotSize;
         const sl = Math.sin(rot[0] * RAD), cl = Math.cos(rot[0] * RAD), sp = Math.sin(rot[1] * RAD), cp = Math.cos(rot[1] * RAD), sg = Math.sin(o.tilt * RAD), cg = Math.cos(o.tilt * RAD);
         const scale = proj.scale();
-        for (let i = 0; i < pts.length; i += step) {
+        if (!shade || shade.length < pts.length) {
+          shade = new Uint8Array(pts.length);
+          spot = new Float32Array(pts.length * 3);
+        }
+        let seen = 0;
+        for (let i = 0; i < pts.length; i++) {
           const j = i * 3, ux = unit[j], uy = unit[j + 1], uz = unit[j + 2];
           const ax = ux * cl - uy * sl, ay = ux * sl + uy * cl;
           const f = ax * cp - uz * sp;
           if (f <= 0) continue;
           const k = uz * cp + ax * sp;
-          const x = cx + scale * (ay * cg - k * sg), y = cy - scale * (k * cg + ay * sg);
-          ctx.globalAlpha = 0.15 + 0.85 * f;
-          const s = dotScale * (0.55 + 0.45 * f);
-          ctx.fillRect(x - s / 2, y - s / 2, s, s);
+          const n = seen * 3;
+          spot[n] = cx + scale * (ay * cg - k * sg);
+          spot[n + 1] = cy - scale * (k * cg + ay * sg);
+          spot[n + 2] = dotScale * (0.55 + 0.45 * f);
+          shade[seen++] = Math.min(SHADES - 1, (f * SHADES) | 0);
+        }
+        for (let b = 0; b < SHADES; b++) {
+          ctx.globalAlpha = 0.15 + 0.85 * ((b + 0.5) / SHADES);
+          ctx.beginPath();
+          for (let i = 0; i < seen; i++) {
+            if (shade[i] !== b) continue;
+            const n = i * 3, s = spot[n + 2];
+            ctx.rect(spot[n] - s / 2, spot[n + 1] - s / 2, s, s);
+          }
+          ctx.fill();
         }
         ctx.globalAlpha = 1;
       } else if (o.style === "solid") {
