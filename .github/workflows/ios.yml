@@ -35,6 +35,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Log
+        run: |
+          printf '[ -n "${ORBIT_LOGGED:-}" ] || { export ORBIT_LOGGED=1; exec > >(tee -a "%s/build.log") 2>&1; }\n' "$RUNNER_TEMP" > "$RUNNER_TEMP/log.sh"
+          echo "BASH_ENV=$RUNNER_TEMP/log.sh" >> "$GITHUB_ENV"
+
       - name: Select Xcode
         run: sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
 
@@ -46,7 +51,8 @@ jobs:
 
       - name: Install Rust
         run: |
-          rustup toolchain install "$RUST_VERSION" --profile minimal --target aarch64-apple-ios aarch64-apple-ios-sim
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup target add --toolchain "$RUST_VERSION" aarch64-apple-ios aarch64-apple-ios-sim
           rustup default "$RUST_VERSION"
 
       - uses: actions/cache@v4
@@ -87,3 +93,15 @@ jobs:
         with:
           name: Orbit.ipa
           path: apps/ios/build/Orbit.ipa
+
+      - name: Report
+        if: failure()
+        run: |
+          f="$RUNNER_TEMP/build.log"
+          [ -f "$f" ] || exit 0
+          body=$(grep -aE "error|Error|FAILED|failed|undefined|cannot|not found|No such" "$f" | tail -n 40 | cut -c1-240)
+          [ -n "$body" ] || body=$(tail -n 40 "$f" | cut -c1-240)
+          body="${body//'%'/'%25'}"
+          body="${body//$'\r'/'%0D'}"
+          body="${body//$'\n'/'%0A'}"
+          echo "::error title=log::$body"

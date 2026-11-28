@@ -23,13 +23,18 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 60
     env:
-      XCODE_VERSION: "15.4"
+      XCODE_VERSION: "16.4"
       XCODEGEN_VERSION: "2.49.0"
     steps:
       - uses: actions/checkout@v4
+
+      - name: Log
+        run: |
+          printf '[ -n "${ORBIT_LOGGED:-}" ] || { export ORBIT_LOGGED=1; exec > >(tee -a "%s/build.log") 2>&1; }\n' "$RUNNER_TEMP" > "$RUNNER_TEMP/log.sh"
+          echo "BASH_ENV=$RUNNER_TEMP/log.sh" >> "$GITHUB_ENV"
 
       - name: Select Xcode
         run: sudo xcode-select --switch "/Applications/Xcode_${XCODE_VERSION}.app"
@@ -55,12 +60,9 @@ jobs:
 
       - name: Install XcodeGen
         run: |
-          brew install xcodegen
-          installed="$(xcodegen --version | awk '{print $NF}')"
-          if [ "$installed" != "$XCODEGEN_VERSION" ]; then
-            echo "XcodeGen $installed is installed, $XCODEGEN_VERSION is required" >&2
-            exit 1
-          fi
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
 
       - name: Build
         run: apps/macos/build.sh Debug
@@ -77,3 +79,15 @@ jobs:
           name: Orbit-macos
           path: dist/Orbit-macos.zip
           if-no-files-found: error
+
+      - name: Report
+        if: failure()
+        run: |
+          f="$RUNNER_TEMP/build.log"
+          [ -f "$f" ] || exit 0
+          body=$(grep -aE "error|Error|FAILED|failed|undefined|cannot|not found|No such" "$f" | tail -n 40 | cut -c1-240)
+          [ -n "$body" ] || body=$(tail -n 40 "$f" | cut -c1-240)
+          body="${body//'%'/'%25'}"
+          body="${body//$'\r'/'%0D'}"
+          body="${body//$'\n'/'%0A'}"
+          echo "::error title=log::$body"
