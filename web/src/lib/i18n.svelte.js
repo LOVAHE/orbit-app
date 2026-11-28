@@ -31,6 +31,7 @@ const ERR = {
   act_gone: "act.gone", no_unit: "act.nounit", md_busy: "tp.busy", bad_snap: "zf.bad", bad_value: "act.badval", absent: "act.absent",
   pkg_busy: "pk.busy", pkg_lost: "pk.lost", pkg_failed: "app.failed",
   pkg_foreign: "pk.foreign",
+  sudo_off: "sd.off",
 };
 
 export function errText(code, server) {

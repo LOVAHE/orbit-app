@@ -1,6 +1,7 @@
 <script>
   import { onMount, tick, untrack } from "svelte";
   import Icon from "./Icon.svelte";
+  import Pick from "./Pick.svelte";
   import ChatLog from "./ChatLog.svelte";
   import { rise } from "./motion.js";
   import { chatOf, chats, commandText, convList, forget, fresh, hasModels, modelChoices, modelOf, preview, refreshList, restore, send, setDir, setModel, stop, switchTo } from "../lib/agentchat.svelte.js";
@@ -107,15 +108,15 @@
     listing = false;
   }
 
+  const modelOpts = $derived([{ value: "", label: t("ag.modeldef") }, ...choices.map(m => ({ value: m.id, label: m.name })), ...(model && !choices.some(m => m.id === model) ? [{ value: model, label: model }] : []), { value: "+", label: t("ag.modelother") }]);
+
   function drop(r, e) {
     e.stopPropagation();
     forget(server, agent, r);
   }
 
-  function choose(e) {
-    const v = e.target.value;
+  function choose(v) {
     if (v === "+") {
-      e.target.value = model;
       named = "";
       naming = true;
       tick().then(() => document.getElementById("acmodelin")?.focus());
@@ -271,12 +272,7 @@
           {#if naming}
             <label class="opt"><input id="acmodelin" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label={t("ag.model")} placeholder={t("ag.modelname")} bind:value={named} onkeydown={nameKey} onblur={name} /></label>
           {:else}
-            <label class="opt sel"><span class="sz">{shown}</span><select id="acmodel" aria-label={t("ag.model")} value={model} disabled={c.running} onchange={choose}>
-              <option value="">{t("ag.modeldef")}</option>
-              {#each choices as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
-              {#if model && !choices.some(m => m.id === model)}<option value={model}>{model}</option>{/if}
-              <option value="+">{t("ag.modelother")}</option>
-            </select><Icon name="chevron" size={12} /></label>
+            <label class="opt sel"><span class="sz">{shown}</span><Pick id="acmodel" bare label={t("ag.model")} value={model} disabled={c.running} options={modelOpts} onchange={choose} /><Icon name="chevron" size={12} /></label>
           {/if}
         {/if}
         <span class="sp"></span>
@@ -344,13 +340,13 @@
   .opt { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 9px; background: var(--fill); color: var(--ink-2); min-width: 0; flex: 0 1 190px; position: relative; }
   .opt:focus-within { box-shadow: var(--focus); }
   .opt :global(svg) { flex: none; color: var(--ink-3); }
-  .opt input, .opt select { border: 0; outline: 0; background: none; font: 400 12.5px var(--font-ui); color: var(--ink); width: 100%; min-width: 0; }
-  .opt select { appearance: none; -webkit-appearance: none; cursor: pointer; text-overflow: ellipsis; padding-right: 2px; }
+  .opt input, .opt :global(.pick) { border: 0; outline: 0; background: none; font: 400 12.5px var(--font-ui); color: var(--ink); width: 100%; min-width: 0; }
+  .opt :global(.pick) { appearance: none; -webkit-appearance: none; cursor: pointer; text-overflow: ellipsis; padding-right: 2px; }
   .opt.dirf { flex: 1 1 0; min-width: 88px; max-width: 320px; }
   .opt.sel { flex: 0 1 auto; max-width: 280px; }
   .opt.sel .sz { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12.5px var(--font-ui); color: var(--ink); }
-  .opt.sel select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
-  .opt.sel select option { color: var(--ink); background: var(--surface); }
+  .opt.sel :global(.pick) { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+  .opt.sel :global(.pick option) { color: var(--ink); background: var(--surface); }
   .latest { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 14px; background: var(--glass); backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%); box-shadow: var(--shadow); color: var(--ink); font: 500 12px var(--font-ui); cursor: pointer; animation: latest-in var(--dur) var(--ease); }
   .latest i { width: 6px; height: 6px; background: var(--accent); }
   @keyframes latest-in { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
@@ -385,7 +381,7 @@
     .opt { height: 36px; }
     .opt.dirf { flex: 1 1 0; min-width: 76px; max-width: none; }
     .opt.sel { flex: 0 1 auto; max-width: 62%; }
-    .opt input, .opt select, .opt.sel .sz { font-size: 16px; }
+    .opt input, .opt :global(.pick), .opt.sel .sz { font-size: 16px; }
     .latest { height: 36px; }
     #acsheet { align-items: flex-end; }
     #acsheet .panel { max-width: none; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }

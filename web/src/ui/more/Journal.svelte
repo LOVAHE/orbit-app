@@ -5,11 +5,13 @@
 <script>
   import { tick, untrack } from "svelte";
   import Icon from "../Icon.svelte";
+  import Pick from "../Pick.svelte";
   import JournalCard from "../JournalCard.svelte";
   import Act from "../Act.svelte";
   import { api } from "../../lib/util.js";
   import { errText, fmt, t } from "../../lib/i18n.svelte.js";
   import { groupOf, joinGroupCommand } from "../../lib/group.js";
+  import { sudoOff } from "../../lib/sudo.js";
   import { loadView, viewOf } from "../../lib/view.svelte.js";
 
   let { server, x, query, onrun = null } = $props();
@@ -56,9 +58,9 @@
 </script>
 
 {#if limited}
-  <div class="mhead jhead"><span>{locked ? locked.text : group ? t("a.group", { g: group }) : t("lg.limited")}{#if group && onrun}<button type="button" class="btn btn-line btn-sm jfix" data-fix={group} onclick={() => onrun(joinGroupCommand(group), t("a.group", { g: group }))}>{t("lg.grant")}</button>{/if}</span></div>
+  <div class="mhead jhead"><span>{locked ? locked.text : group ? t("a.group", { g: group }) : t("lg.limited")}{#if group && onrun && !sudoOff(server)}<button type="button" class="btn btn-line btn-sm jfix" data-fix={group} onclick={() => onrun(joinGroupCommand(group), t("a.group", { g: group }))}>{t("lg.grant")}</button>{/if}</span></div>
 {/if}
-{#snippet keepPick()}<label class="field jkeep"><select id="jkeep" aria-label={t("lg.keep")} bind:value={keep}>{#each KEEP as k, i}<option value={i}>{keepText(k)}</option>{/each}</select></label>{/snippet}
+{#snippet keepPick()}<label class="field jkeep"><Pick id="jkeep" label={t("lg.keep")} bind:value={keep} options={KEEP.map((k, i) => ({ value: i, label: keepText(k) }))} /></label>{/snippet}
 {#snippet jLead()}<span class="jsl"><b>{t("lg.sysj")}</b><span class="jsx">{jfacts}</span></span>{/snippet}
 {#snippet fLead()}<span class="jsl"><b>{t("lg.files")}</b><span class="jsx">{space ? sized(space.files, space.partial) : ""}</span></span>{/snippet}
 <section class="card mcard jspace" class:open id="jspace">
@@ -100,11 +102,11 @@
   .jsx { font-size: var(--text-label); color: var(--ink-3); overflow-wrap: anywhere; }
   .jsrow :global(.btn-end), .jsrow :global(.alead) { max-width: 100%; }
   .jkeep { height: 32px; padding: 0 10px; background: var(--fill); min-width: 0; flex: 0 1 auto; }
-  .jkeep select { max-width: 100%; min-width: 0; text-overflow: ellipsis; border: 0; background: transparent; font: inherit; font-size: 13.5px; color: var(--ink); outline: none; }
+  .jkeep :global(.pick) { max-width: 100%; min-width: 0; text-overflow: ellipsis; border: 0; background: transparent; font: inherit; font-size: 13.5px; color: var(--ink); outline: none; }
   .err { color: var(--down); }
   @media (max-width: 700px) {
     .jsh { min-height: 44px; }
     .jkeep { height: 38px; }
-    .jkeep select { font-size: 16px; }
+    .jkeep :global(.pick) { font-size: 16px; }
   }
 </style>

@@ -61,6 +61,7 @@ struct Running {
     port: u16,
     app: axum::Router,
     server: tokio::task::JoinHandle<()>,
+    proof: String,
 }
 
 static RUNNING: Mutex<Option<Running>> = Mutex::new(None);
@@ -111,11 +112,13 @@ pub fn start(config: Config) -> Result<u16, String> {
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     probe_ssh::public_only(false);
     let local = Arc::new(web::Local::new(config.token, port));
+    let proof = orbit_serve::token(32);
     let serve_app = Arc::new(orbit_serve::App::new(local.clone(), orbit_serve::versions::Store::new(versions_dir, None)));
     let core = Arc::new(web::Core {
         serve: serve_app,
         local,
         entered: AtomicBool::new(false),
+        proof: proof.clone(),
         seed: web::seed_of(&config.data_key),
         store,
         vault: tokio::sync::Mutex::new(vault),
@@ -133,7 +136,7 @@ pub fn start(config: Config) -> Result<u16, String> {
     });
     let app = web::router(core);
     let server = serve(&rt, listener, app.clone())?;
-    *slot = Some(Running { rt, port, app, server });
+    *slot = Some(Running { rt, port, app, server, proof });
     Ok(port)
 }
 
@@ -147,14 +150,28 @@ pub fn stop() {
     }
 }
 
-fn answers(port: u16) -> bool {
-    std::net::TcpStream::connect_timeout(&std::net::SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_millis(300)).is_ok()
+fn answers(port: u16, proof: &str) -> bool {
+    use std::io::{Read, Write};
+    let Ok(mut stream) = std::net::TcpStream::connect_timeout(&std::net::SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_millis(300)) else { return false };
+    let wait = Some(Duration::from_millis(700));
+    if stream.set_read_timeout(wait).is_err() || stream.set_write_timeout(wait).is_err() {
+        return false;
+    }
+    let challenge = orbit_serve::token(24);
+    let ask = format!("GET /alive/{challenge} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+    if stream.write_all(ask.as_bytes()).is_err() {
+        return false;
+    }
+    let mut reply = Vec::new();
+    let _ = stream.take(4096).read_to_end(&mut reply);
+    let expected = web::prove(proof, &challenge);
+    reply.starts_with(b"HTTP/1.1 200") && reply.ends_with(expected.as_bytes())
 }
 
 pub fn resume() -> Result<u16, String> {
     let mut slot = running();
     let r = slot.as_mut().ok_or("not started")?;
-    if !r.server.is_finished() && answers(r.port) {
+    if !r.server.is_finished() && answers(r.port, &r.proof) {
         return Ok(r.port);
     }
     r.server.abort();

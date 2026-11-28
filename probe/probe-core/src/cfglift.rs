@@ -13,6 +13,16 @@ printf '@@lift %s %s %s\n' "${u:-x}" "$s" "$HOME"
 exit "$r"
 "#;
 
+pub const PRELUDE_ROOT_SCRIPT: &str = r#"u=$(id -u 2>/dev/null)
+s=f
+stat -c %s / >/dev/null 2>&1 && s=c
+printf '@@lift %s %s %s\n' "${u:-x}" "$s" "$HOME"
+[ "$u" = 0 ] || exit 0
+{ e=$({ "$@" 1>&3 3>&-; } 2>&1); r=$?; } 3>&1
+[ "$r" = 0 ] || printf '%s\n' "$e"
+exit "$r"
+"#;
+
 pub const RUN_SCRIPT: &str = r#"{ e=$({ "$@" 1>&3 3>&-; } 2>&1); r=$?; } 3>&1
 [ "$r" = 0 ] || printf '%s\n' "$e"
 exit "$r"
@@ -40,6 +50,12 @@ fn words(list: &[&str]) -> Vec<String> {
 pub fn resolve_args(path: &str) -> Option<Vec<String>> {
     let p = normalize_path(path)?;
     Some(sudo_n(true, vec!["realpath".to_string(), "--".to_string(), p]))
+}
+
+pub fn prelude(path: &str, allow: bool) -> Option<(&'static str, Vec<String>)> {
+    let p = normalize_path(path)?;
+    let plain = vec!["realpath".to_string(), "--".to_string(), p];
+    Some(if allow { (PRELUDE_SCRIPT, sudo_n(true, plain)) } else { (PRELUDE_ROOT_SCRIPT, plain) })
 }
 
 pub fn resolve_shown(path: &str, me: &LiftMe) -> Vec<String> {

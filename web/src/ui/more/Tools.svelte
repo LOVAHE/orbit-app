@@ -10,6 +10,7 @@
   import { openEditor } from "../../lib/cfgedit.svelte.js";
   import { installCommand } from "../../lib/launch.js";
   import Act from "../Act.svelte";
+  import { sudoOff } from "../../lib/sudo.js";
 
   let { server, x, kind, query, onrun = null } = $props();
   const I = $derived(fmt());
@@ -65,6 +66,7 @@
   const run = (command, title) => onrun && onrun(installCommand(command), title);
   const pkg = $derived(runs[server.id] || null);
   const pkgBusy = $derived(!!pkg && (pkg.row.state === "run" || pkg.row.state === "wait"));
+  const pkgOff = $derived(!!d && kind === "sec" && sudoOff(server) && (d.elevate === "sudo" || d.elevate === "doas"));
   const reloadSec = r => r.state === "done" && r.code === 0 && loadView(server.id, "security", true);
   const inPlace = (command, term, title) => !pkgBusy && startPkg(server, command, term, title, reloadSec, () => run(term, title));
   const live = c => (detach[server.id] === false ? null : c);
@@ -111,27 +113,29 @@
     {/each}
   </div>
   <div class="secbar" id="secbar">
-    {#if live(d.refresh_run) || (onrun && d.refresh_command)}<button type="button" class="btn btn-sm {live(d.refresh_run) ? 'btn-secondary' : 'btn-line'}" class:m-busy={pkgBusy && pkg.title === t("sa.refresh")} disabled={pkgBusy} data-sec="refresh" onclick={() => pkgAct(d.refresh_run, d.refresh_command, t("sa.refresh"))}>{t("sa.refresh")}</button>{/if}
-    {#if (live(d.upgrade_run) || (onrun && d.upgrade_command)) && d.upgrades.length}<button type="button" class="btn btn-sm {live(d.upgrade_run) ? 'btn-secondary' : 'btn-line'}" class:m-busy={pkgBusy && pkg.title === t("sa.upgrade")} disabled={pkgBusy} data-sec="upgrade" onclick={() => pkgAct(d.upgrade_run, d.upgrade_command, t("sa.upgrade"))}>{t("sa.upgrade")}</button>{/if}
+    {#if live(d.refresh_run) || (onrun && d.refresh_command)}<button type="button" class="btn btn-sm {live(d.refresh_run) ? 'btn-secondary' : 'btn-line'}" class:m-busy={pkgBusy && pkg.title === t("sa.refresh")} disabled={pkgBusy || pkgOff} data-sec="refresh" onclick={() => pkgAct(d.refresh_run, d.refresh_command, t("sa.refresh"))}>{t("sa.refresh")}</button>{/if}
+    {#if (live(d.upgrade_run) || (onrun && d.upgrade_command)) && d.upgrades.length}<button type="button" class="btn btn-sm {live(d.upgrade_run) ? 'btn-secondary' : 'btn-line'}" class:m-busy={pkgBusy && pkg.title === t("sa.upgrade")} disabled={pkgBusy || pkgOff} data-sec="upgrade" onclick={() => pkgAct(d.upgrade_run, d.upgrade_command, t("sa.upgrade"))}>{t("sa.upgrade")}</button>{/if}
     <button type="button" class="btn btn-sm btn-line" data-sec="sshd" onclick={() => openEditor(server.id, "/etc/ssh/sshd_config")}>{t("sa.sshd")}</button>
+    {#if pkgOff}<span class="anote" data-sec="sudooff">{t("sd.off")}</span>{/if}
   </div>
   {#if pkg}<div class="secrun"><CastBox {server} id="secrun" row={pkg.row} term={pkg.term} title={pkg.title} onclose={() => delete runs[server.id]} onstop={() => stopPkg(server)} asking={pkg.ask} oncancel={() => cancelStop(server.id)} /></div>{/if}
-  {#if d.reboot}<div class="secboot" id="secboot"><Act {server} actions={reboot} /></div>{/if}
+  {#if d.reboot}<div class="secboot" id="secboot"><Act {server} actions={reboot} nonote={pkgOff} /></div>{/if}
   {#if d.upgrades.length}
     <div class="gap"></div>
     <Grid id="upgrid" cols={upCols} rows={d.upgrades} rowKey={u => u.name} bind:sort {query} text={u => u.name} tag={u => (u.security ? { k: "sec", label: t("sc.security"), cls: "warn", m: "warning" } : null)} detail={d.upgrades.some(u => u.run || (onrun && u.command)) ? upDetail : null} />
   {/if}
-  {#if !d.reboot}<div class="secboot quiet" id="secboot"><Act {server} actions={reboot} /></div>{/if}
+  {#if !d.reboot}<div class="secboot quiet" id="secboot"><Act {server} actions={reboot} nonote={pkgOff} /></div>{/if}
 {/if}
 
 {#snippet upDetail(u)}
   <Facts pairs={[[t("c.version"), u.from ? `${u.from} → ${u.version}` : u.version]]} />
-  {#if u.run || u.command}<div class="secone"><button type="button" class="btn btn-sm {live(u.run) ? 'btn-secondary' : 'btn-line'}" disabled={pkgBusy} data-sec="one" onclick={() => pkgAct(u.run, u.command, `${t("sa.one")} ${u.name}`)}>{t("sa.one")}</button></div>{/if}
+  {#if u.run || u.command}<div class="secone"><button type="button" class="btn btn-sm {live(u.run) ? 'btn-secondary' : 'btn-line'}" disabled={pkgBusy || pkgOff} data-sec="one" onclick={() => pkgAct(u.run, u.command, `${t("sa.one")} ${u.name}`)}>{t("sa.one")}</button></div>{/if}
 {/snippet}
 
 <style>
   .checks { margin: 0 8px; max-width: 720px; }
   .secbar { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 8px 0; }
+  .secbar .anote { align-self: center; color: var(--ink-2); font-size: var(--text-label); }
   .secboot { margin: 0 8px; max-width: 720px; }
   .secboot.quiet { margin-top: 22px; }
   .secone { margin-top: 10px; }

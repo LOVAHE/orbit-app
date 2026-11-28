@@ -20,6 +20,7 @@
   let port = $state(first.port);
   let place = $state(first.place);
   let key = $state("");
+  let sudo = $state(untrack(() => !s || s.sudo !== false));
   const STEPS = [0, 1000, 2000, 3000, 5000, 10000, 15000, 30000, 60000];
   const usual = () => (prefs().interval != null ? prefs().interval : 2000);
   let every = $state(untrack(() => (s ? (s.interval == null ? 2000 : s.interval) : usual())));
@@ -69,6 +70,7 @@
     const before = s ? JSON.stringify(s) : null;
     const e = s || { id: randomId(), pin: null };
     e.interval = every;
+    e.sudo = sudo;
     const moved = s && (s.host !== v.host || String(s.port) !== v.port);
     const retarget = s && (moved || s.user !== v.user);
     Object.assign(e, { name: v.name, host: v.host, port: v.port, user: v.user });
@@ -116,6 +118,7 @@
       {#key locale.I.lang}
         <div class="prow"><span>{t("samp")}</span><div class="wheelbox pw"><Wheel id="samp" items={steps} index={Math.max(0, STEPS.indexOf(every))} onpick={it => (every = it.ms)} /></div></div>
       {/key}
+      <div class="prow"><span>{t("sd.allow")}</span><button type="button" class="tg" class:on={sudo} id="f-sudo" aria-label={t("sd.allow")} role="switch" aria-checked={sudo} onclick={() => (sudo = !sudo)}><i></i></button></div>
       <textarea id="f-key" class:pw={!!key.trim() && !isKey(key)} placeholder={s ? "••••••••••••" : t("app.key")} spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" bind:value={key}></textarea>
       <div class="err" id="err">{error}</div>
       <div class="two">

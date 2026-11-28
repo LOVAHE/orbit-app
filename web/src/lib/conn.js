@@ -132,6 +132,7 @@ export async function connect(s, resume) {
     const r = await sealedConnect({
       id: s.id, host: s.host, port: +s.port || 22, user: s.user, key: s.key, pin: s.pin || null,
       interval_ms: every, locate: needsLocate(s), tab: TAB, resume: !!resume, watch: watchedOf(s),
+      sudo: s.sudo !== false,
     });
     if (!mine()) return;
     clearInterval(D.pinger);

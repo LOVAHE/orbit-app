@@ -29,6 +29,7 @@ pub async fn act(app: &App, headers: &HeaderMap, id: &str, kind: &str, a: &str, 
     if kind == "host.reboot" {
         let conn = conn_of(app, headers, id).await?;
         let steps = reboot_steps(a, b, &conn, sudo).map_err(bad)?;
+        let steps = probe_core::safety::sudo_gate(super::sudo_allowed(app, headers, id), steps).map_err(bad)?;
         let shown = shown_plan(&steps);
         if dry {
             return Ok(json!({ "command": shown }));
@@ -44,6 +45,7 @@ pub async fn act(app: &App, headers: &HeaderMap, id: &str, kind: &str, a: &str, 
         return Ok(json!({ "command": shown, "ok": ok, "status": status, "output": if ok { String::new() } else { output }, "gone": ok }));
     }
     let (sid, user_id) = app.require(headers)?;
+    let allow = super::sudo_allowed(app, headers, id);
     let entry = fw.entry.as_ref().map(|e| entry_cfg(app, headers, id, Some(e), true));
     let target = live_target(app, &sid, id).ok_or(super::ApiErr(axum::http::StatusCode::NOT_FOUND, "not_connected"))?;
     let keys = hold_keys(&user_id, id, Some(&target));
@@ -56,7 +58,7 @@ pub async fn act(app: &App, headers: &HeaderMap, id: &str, kind: &str, a: &str, 
         Some(Hold::take(keys).ok_or(bad("fw_busy"))?)
     };
     let (report, conn, scan) = tokio::join!(
-        run_on(app, headers, id, "sh -s".to_string(), ONDEMAND_FIREWALL_SCRIPT.as_bytes().to_vec(), VIEW_MAX),
+        run_on(app, headers, id, probe_core::hostact::firewall_command(allow).to_string(), ONDEMAND_FIREWALL_SCRIPT.as_bytes().to_vec(), VIEW_MAX),
         conn_of(app, headers, id),
         run_for(app, headers, id, LOGIND_COMMAND.to_string(), Vec::new(), 8192, 15)
     );
@@ -66,8 +68,8 @@ pub async fn act(app: &App, headers: &HeaderMap, id: &str, kind: &str, a: &str, 
     if scan_blocks(scan.as_deref()) {
         return Err(bad("fw_busy"));
     }
-    let steps = fw_plan(kind, fw, &report, &conn, sudo).map_err(bad)?;
-    let mut undo = fw_undo(kind, fw, &report, &conn, sudo, &steps);
+    let steps = probe_core::safety::sudo_gate(allow, fw_plan(kind, fw, &report, &conn, sudo).map_err(bad)?).map_err(bad)?;
+    let mut undo = fw_undo(kind, fw, &report, &conn, sudo, &steps).map(|u| probe_core::safety::sudo_gate(allow, u)).transpose().map_err(bad)?;
     if undo.is_some() && !scan.as_deref().is_some_and(undo_survives) {
         return Err(bad("fw_noundo"));
     }

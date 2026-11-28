@@ -60,6 +60,9 @@ pub(crate) async fn start(State(app): State<Shared>, headers: HeaderMap, Json(re
     app.check_post_origin(&headers)?;
     app.require(&headers)?;
     probe_core::cast::check(&req.command).map_err(bad)?;
+    if probe_core::safety::starts_elevated(&req.command) && !super::sudo_allowed(&app, &headers, &req.id) {
+        return Err(bad(probe_core::safety::SUDO_OFF));
+    }
     if !detached(&app, &headers, &req.id).await? {
         return Err(bad("pkg_term"));
     }

@@ -144,6 +144,7 @@ pub struct Live {
     latency: u64,
     watching: Watching,
     long: Arc<tokio::sync::Semaphore>,
+    sudo: bool,
 }
 
 type Watching = Arc<(Mutex<Vec<String>>, Notify)>;
@@ -248,6 +249,7 @@ struct ConnectReq {
     tab: Option<String>,
     resume: Option<bool>,
     watch: Option<Vec<String>>,
+    sudo: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -294,6 +296,7 @@ pub async fn connect(State(app): State<Shared>, headers: HeaderMap, Json(sealed)
         let same = live.get(&(sid.clone(), req.id.clone())).filter(|l| {
             l.sig == sig
                 && l.tab == req.tab.clone().unwrap_or_default()
+                && l.sudo == req.sudo.unwrap_or(true)
                 && !l.stop.load(Ordering::Relaxed)
                 && l.last.lock().unwrap().is_some()
                 && req.pin.as_deref().filter(|p| !p.is_empty()).map_or(true, |p| p == l.fingerprint)
@@ -303,6 +306,11 @@ pub async fn connect(State(app): State<Shared>, headers: HeaderMap, Json(sealed)
             let _ = l.cmd.try_send(Cmd::Detect);
             set_watching(&l.watching, req.watch.clone().unwrap_or_default());
             return Ok(Json(json!({ "fingerprint": l.fingerprint, "latency_ms": l.latency, "resumed": true })));
+        }
+    }
+    if req.sudo == Some(false) {
+        if let Some(l) = app.live.lock().unwrap().get_mut(&(sid.clone(), req.id.clone())) {
+            l.sudo = false;
         }
     }
     if live_full(&app, &sid, &user_id, &req.id) {
@@ -373,7 +381,7 @@ pub async fn connect(State(app): State<Shared>, headers: HeaderMap, Json(sealed)
         if full || !alive {
             true
         } else {
-            if let Some(old) = live.insert(key.clone(), Live { tab: req.tab.clone().unwrap_or_default(), cmd: cmd_tx, tx: tx.clone(), stop: stop.clone(), wake: wake.clone(), last: last.clone(), leaving, sig, fingerprint: fingerprint.clone(), latency, watching: watching.clone(), long: Arc::new(tokio::sync::Semaphore::new(MAX_LONG)) }) {
+            if let Some(old) = live.insert(key.clone(), Live { tab: req.tab.clone().unwrap_or_default(), cmd: cmd_tx, tx: tx.clone(), stop: stop.clone(), wake: wake.clone(), last: last.clone(), leaving, sig, fingerprint: fingerprint.clone(), latency, watching: watching.clone(), long: Arc::new(tokio::sync::Semaphore::new(MAX_LONG)), sudo: req.sudo.unwrap_or(true) }) {
                 old.stop.store(true, Ordering::Relaxed);
                 old.wake.notify_one();
             }
@@ -662,6 +670,11 @@ pub fn ssh_gate(app: &App, user: &str, host: &str, port: u16) -> Api<String> {
     let target = ssh_target(host, port);
     app.host.ssh_try(user, &target)?;
     Ok(target)
+}
+
+pub(crate) fn sudo_allowed(app: &App, headers: &HeaderMap, id: &str) -> bool {
+    let Ok((sid, _)) = app.require(headers) else { return true };
+    app.live.lock().unwrap().get(&(sid, id.to_string())).map_or(true, |l| l.sudo)
 }
 
 fn live_cmd(app: &App, sid: &str, id: &str) -> Api<mpsc::Sender<Cmd>> {
@@ -1016,6 +1029,9 @@ async fn act(State(app): State<Shared>, headers: HeaderMap, Json(req): Json<ActR
     app.check_post_origin(&headers)?;
     app.require(&headers)?;
     let req = ActReq { dry: req.dry || (req.once && probe_core::viewact::two_taps(&req.kind, &req.fw.action)), ..req };
+    if req.sudo && !sudo_allowed(&app, &headers, &req.id) {
+        return Err(bad(probe_core::safety::SUDO_OFF));
+    }
     if !req.dry && probe_core::viewact::two_taps(&req.kind, &req.fw.action) && req.seen.is_empty() {
         return Err(bad("act_changed"));
     }
@@ -1036,6 +1052,7 @@ async fn act(State(app): State<Shared>, headers: HeaderMap, Json(req): Json<ActR
     } else {
         build_steps(&req.kind, &req.a, &req.b, &req.c, req.sudo).ok_or(bad("bad_action"))?
     };
+    let steps = probe_core::safety::sudo_gate(sudo_allowed(&app, &headers, &req.id), steps).map_err(bad)?;
     let shown = match steps.as_slice() {
         [words] => shown(words),
         _ => shown_steps(&steps),
@@ -1074,10 +1091,11 @@ async fn term(State(app): State<Shared>, headers: HeaderMap, AxPath(id): AxPath<
     app.check_post_origin(&headers)?;
     let (sid, _) = app.require(&headers)?;
     let cmd = live_cmd(&app, &sid, &id)?;
-    Ok(ws.max_message_size(256 * 1024).on_upgrade(move |socket| term_session(socket, cmd)))
+    let allow = sudo_allowed(&app, &headers, &id);
+    Ok(ws.max_message_size(256 * 1024).on_upgrade(move |socket| term_session(socket, cmd, allow)))
 }
 
-async fn term_session(mut ws: WebSocket, cmd: mpsc::Sender<Cmd>) {
+async fn term_session(mut ws: WebSocket, cmd: mpsc::Sender<Cmd>, allow: bool) {
     let open = match tokio::time::timeout(Duration::from_secs(10), ws.recv()).await {
         Ok(Some(Ok(Message::Text(text)))) => serde_json::from_str::<TermOpen>(&text).ok(),
         _ => None,
@@ -1085,6 +1103,10 @@ async fn term_session(mut ws: WebSocket, cmd: mpsc::Sender<Cmd>) {
     let Some(open) = open.filter(|o| o.command.as_ref().map_or(true, |c| c.len() <= 16 * 1024)) else {
         return;
     };
+    if !allow && open.command.as_deref().is_some_and(probe_core::safety::command_elevates) {
+        let _ = ws.send(Message::Text(json!({ "closed": probe_core::safety::SUDO_OFF }).to_string())).await;
+        return;
+    }
     let (reply, rx) = oneshot::channel();
     if submit(&cmd, Cmd::Term { cols: open.cols, rows: open.rows, command: open.command, reply }).await.is_err() {
         return;
@@ -1219,6 +1241,7 @@ pub fn fake_live() -> Live {
         latency: 0,
         watching: Arc::new((Mutex::new(Vec::new()), Notify::new())),
         long: Arc::new(tokio::sync::Semaphore::new(1)),
+        sudo: true,
     }
 }
 

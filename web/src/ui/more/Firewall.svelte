@@ -9,6 +9,7 @@
   import { loadView, viewOf, watchView } from "../../lib/view.svelte.js";
   import { sealedAct } from "../../lib/crypto.js";
   import { copyText } from "../../lib/shell.js";
+  import { sudoOff } from "../../lib/sudo.js";
 
   let { server, query } = $props();
   const v = $derived(viewOf(server.id, "firewall"));
@@ -119,7 +120,9 @@
       </section>
     {/if}
   {/if}
-  {#if !d.readable && d.command}
+  {#if !d.readable && sudoOff(server)}
+    {#if !editable}<div class="fwroot fwoff" id="fwroot" data-off="1">{t("sd.off")}</div>{/if}
+  {:else if !d.readable && d.command}
     <div class="fwroot" id="fwroot">
       <span class="fwt">{t("fw.root")}</span>
       <code class="fwcmd" id="fwcmd">{d.command}</code>
@@ -146,6 +149,7 @@
 <style>
   .checks { margin: 0 8px; max-width: 720px; }
   .checks .lrow { min-height: 34px; }
+  .fwoff { color: var(--ink-2); font-size: var(--text-label); }
   .fwroot { display: grid; gap: 8px; margin: 14px 8px 0; padding: 10px 12px; background: var(--surface); max-width: 720px; }
   .fwt { font-weight: 600; }
   .fwcmd { display: block; font: 500 12.5px/1.5 var(--font-mono); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }

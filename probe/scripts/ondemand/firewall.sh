@@ -22,6 +22,7 @@ ROOT=0
 [ "$(id -u 2>/dev/null)" = 0 ] && ROOT=1
 SUDO=0
 [ "$ROOT" = 0 ] && have sudo && SUDO=1
+[ "${1:-}" = nosudo ] && SUDO=0
 grab() {
   name=$1
   shift

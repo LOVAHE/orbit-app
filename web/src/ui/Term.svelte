@@ -1,4 +1,5 @@
 <script>
+  import { flagFont } from "../lib/flags.js";
   import { onMount } from "svelte";
   import Icon from "./Icon.svelte";
   import { cssVar, enc, hex, isMobile, loadAsset } from "../lib/util.js";
@@ -135,6 +136,7 @@
       try {
         m = JSON.parse(ev.data);
       } catch (e) {}
+      if (m.closed === "sudo_off") term.write(`\r\n${t("sd.off")}\r\n`);
       if (m.closed) mine.close();
     };
     mine.onclose = () => {
@@ -166,7 +168,7 @@
       if (gone) return;
       const light = window.OrbitAccent.getTheme() !== "dark";
       term = new window.Terminal({
-        fontFamily: '"JetBrains Mono", ui-monospace, monospace', fontSize: isMobile() ? 12 : 13, cursorBlink: true, scrollback: 5000, minimumContrastRatio: 6,
+        fontFamily: flagFont() + '"JetBrains Mono", ui-monospace, monospace', fontSize: isMobile() ? 12 : 13, cursorBlink: true, scrollback: 5000, minimumContrastRatio: 6,
         theme: { background: hex(cssVar("--surface")), foreground: hex(cssVar("--ink")), cursor: hex(cssVar("--accent")), cursorAccent: hex(cssVar("--surface")), selectionBackground: hex(cssVar("--fill-heavy")), ...(light ? LIGHT : {}) },
       });
       fit = new window.FitAddon.FitAddon();

@@ -1,12 +1,14 @@
 @font-face { font-family: "Inter"; src: url("../vendor/fonts/inter.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
 @font-face { font-family: "JetBrains Mono"; src: url("../vendor/fonts/jbm-var.woff2") format("woff2"); font-weight: 100 800; font-display: block; }
+@font-face { font-family: "Twemoji Country Flags"; src: url("../vendor/fonts/twemoji-flags.woff2") format("woff2"); unicode-range: U+1F1E6-1F1FF, U+1F3F4, U+E0062-E0063, U+E0065, U+E0067, U+E006C, U+E006E, U+E0073-E0074, U+E0077, U+E007F; font-display: swap; }
+html[data-flags="font"] { --font-flag: "Twemoji Country Flags",; }
 
 :root {
   --accent-h: 250;
   --accent-c: 0.12;
 
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Noto Sans CJK SC", sans-serif;
-  --font-mono: "JetBrains Mono", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Noto Sans CJK SC", ui-monospace, monospace;
+  --font-sans: var(--font-flag,) -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Noto Sans CJK SC", sans-serif;
+  --font-mono: var(--font-flag,) "JetBrains Mono", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Noto Sans CJK SC", ui-monospace, monospace;
   --font-ui: var(--font-mono);
 
   --text-hero: 156px;  --text-hero-m: 96px;
@@ -110,5 +112,5 @@
   --globe-marker: oklch(0.96 0.003 260);
 }
 
-:lang(ja) { --font-mono: "JetBrains Mono", "Hiragino Sans", "Noto Sans CJK JP", ui-monospace, monospace; }
-:lang(ko) { --font-mono: "JetBrains Mono", "Apple SD Gothic Neo", "Noto Sans CJK KR", ui-monospace, monospace; }
+:lang(ja) { --font-mono: var(--font-flag,) "JetBrains Mono", "Hiragino Sans", "Noto Sans CJK JP", ui-monospace, monospace; }
+:lang(ko) { --font-mono: var(--font-flag,) "JetBrains Mono", "Apple SD Gothic Neo", "Noto Sans CJK KR", ui-monospace, monospace; }

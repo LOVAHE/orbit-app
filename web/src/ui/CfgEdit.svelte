@@ -5,6 +5,7 @@
   import { errText, t } from "../lib/i18n.svelte.js";
   import { changedLines, openFile, takeSeed, textOf, visualFor } from "../lib/cfgedit.svelte.js";
   import { rise } from "./motion.js";
+  import { sudoOff } from "../lib/sudo.js";
 
   let { server, path, onback } = $props();
   let target = $state(null);
@@ -17,7 +18,7 @@
   let saved = $state(false);
   let flush = null;
   let seeded = untrack(() => takeSeed(server.id, path));
-  const STATES = { unreadable: "cf.unreadable", denied: "cf.denied", too_big: "cf.too_big", binary: "cf.binary", absent: "cf.absent", failed: "cf.failed" };
+  const STATES = $derived({ unreadable: "cf.unreadable", denied: sudoOff(server) ? "sd.off" : "cf.denied", too_big: "cf.too_big", binary: "cf.binary", absent: "cf.absent", failed: "cf.failed" });
   const visual = $derived(target && target.editable ? visualFor(target.path, before, target) : null);
   const n = $derived(changedLines(before, text));
   const name = $derived((target ? target.path : path).split("/").pop());

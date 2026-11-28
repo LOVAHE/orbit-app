@@ -17,6 +17,7 @@ async fn tools(app: &App, headers: &HeaderMap, id: &str, args: &[String]) -> Api
 pub(crate) async fn act(app: &App, headers: &HeaderMap, req: &ActReq) -> Api<Value> {
     let host = if KUBE_KINDS.contains(&req.kind.as_str()) { HostTools::default() } else { tools(app, headers, &req.id, &reads(&req.kind, &req.a)).await? };
     let steps = plan(&req.kind, &req.a, &req.b, &req.c, req.sudo, &host).map_err(bad)?;
+    let steps = probe_core::safety::sudo_gate(super::sudo_allowed(app, headers, &req.id), steps).map_err(bad)?;
     let shown = shown_plan(&steps);
     let two = two_taps(&req.kind, qualifier(&req.kind, &req.a, &req.b, &host));
     if req.dry || (req.once && two) {

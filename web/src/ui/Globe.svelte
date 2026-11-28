@@ -8,6 +8,7 @@
   import { GM, syncMarkers } from "../lib/place.js";
   import { fmt, t } from "../lib/i18n.svelte.js";
   import { cssVar, isMobile, pctOf } from "../lib/util.js";
+  import { flagFont, loadFlags } from "../lib/flags.js";
 
   let { paused = false, onpick, onshell } = $props();
   let canvas;
@@ -46,10 +47,11 @@
   function start() {
     const mobile = isMobile();
     const made = window.createGlobe(canvas, {
-      style: "dots", markers: GM, arcs: false, labels: mobile ? false : "all", selected: null, labelFont: '500 11px "JetBrains Mono", monospace',
+      style: "dots", markers: GM, arcs: false, labels: mobile ? false : "all", selected: null, labelFont: '500 11px ' + flagFont() + '"JetBrains Mono", monospace',
       colors: colors(), rotate: [-122, -22], scale: mobile ? 0.48 : 0.44, dotCount: mobile ? 40000 : 70000, dotSize: mobile ? 1.3 : 1.6, enterDelta: 25, enterDuration: 600,
     });
     globe = made;
+    loadFlags(() => globe && globe.redraw());
     performance.mark("orbit:globe");
     globe.onSelect(hit => {
       if (!app.unlocked) return;

@@ -31,6 +31,10 @@
   import { dropChatOrphans } from "./lib/agentchat.svelte.js";
   import { openEditor, registerVisual, setEditOpener } from "./lib/cfgedit.svelte.js";
   import CfgForm from "./ui/CfgForm.svelte";
+  import { followSheet } from "./lib/anchor.js";
+  import { openCast } from "./lib/cast.svelte.js";
+  import { openAgentCast } from "./lib/agentcast.svelte.js";
+  import { wide } from "./lib/wide.svelte.js";
 
   const TABS = [["overview", "t.overview"], ["servers", "t.servers"], ["alerts", "t.alerts"]];
   let last = $state(null);
@@ -149,6 +153,7 @@
   }
 
   const close = () => (app.sheet = null);
+  $effect(() => followSheet(!!app.sheet, close));
   const plan = planRoute ? planRoute(go, () => view, close) : null;
   const toPlan = plan ? plan.open : null;
   $effect(() => {
@@ -185,6 +190,8 @@
       <div class="topr" id="topr">
         {#if app.unlocked}
           <label class="field only-d" id="search"><Icon name="search" size={14} /><input autocomplete="off" spellcheck="false" placeholder={t("search")} value={app.query} oninput={search} /></label>
+          {#if tab === "servers" && wide.on && app.vault.servers.length}<button type="button" class="btn btn-line btn-sm" id="acastgo" onclick={openAgentCast}><Icon name="spark" size={14} /><span>{t("acast.title")}</span></button>{/if}
+          {#if tab === "servers" && wide.on && app.vault.servers.length}<button type="button" class="btn btn-line btn-sm" id="cast" onclick={() => openCast({ title: "", targets: [] })}><Icon name="send" size={14} /><span>{t("cast.title")}</span></button>{/if}
           <button type="button" class="btn btn-line btn-sm" id="add" onclick={add}><Icon name="plus" size={14} sw={2.2} /><span>{t("add")}</span></button>
           <button type="button" class="btn btn-secondary btn-sm" id="prefs" aria-label={t("app.settings")} onclick={() => (app.sheet = { kind: "settings" })}><Icon name="gear" size={15} /></button>
         {:else if app.me && GateLang}

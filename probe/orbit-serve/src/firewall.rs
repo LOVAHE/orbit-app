@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 
 pub async fn view(app: &App, headers: &HeaderMap, id: &str) -> Api<Value> {
     let (fw, ports) = tokio::join!(
-        run_on(app, headers, id, "sh -s".to_string(), ONDEMAND_FIREWALL_SCRIPT.as_bytes().to_vec(), VIEW_MAX),
+        run_on(app, headers, id, probe_core::hostact::firewall_command(super::sudo_allowed(app, headers, id)).to_string(), ONDEMAND_FIREWALL_SCRIPT.as_bytes().to_vec(), VIEW_MAX),
         run_on(app, headers, id, "sh -s".to_string(), ONDEMAND_SOCKETS_SCRIPT.as_bytes().to_vec(), VIEW_MAX),
     );
     let report = parse_firewall(&first_frame(&fw?.0, VIEW_MAX)?);

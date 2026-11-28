@@ -8,6 +8,7 @@
   import { rise } from "./motion.js";
   import { openCast } from "../lib/cast.svelte.js";
   import { openAgentCast } from "../lib/agentcast.svelte.js";
+  import { wide } from "../lib/wide.svelte.js";
 
   let { onopen, onadd } = $props();
   const I = $derived(fmt());
@@ -44,7 +45,7 @@
       <div class="figs4">{#each figs(s) as [v, k]}<div><b>{v}</b><i>{k}</i></div>{/each}</div>
     </section>
   {/each}
-  {#if !q}
+  {#if !q && !(wide.on && servers.length)}
     <section class="card addc" class:two={servers.length > 0} in:rise={{ delay: 60 }}>
       {#if servers.length}<button type="button" class="btn btn-line m-press" id="acastgo" onclick={openAgentCast}><Icon name="spark" size={14} />{t("acast.title")}</button>{:else}<button type="button" class="btn btn-line m-press" onclick={onadd}><Icon name="plus" size={14} sw={2.2} />{t("add")}</button>{/if}
       {#if servers.length}<button type="button" class="btn btn-secondary m-press" id="cast" onclick={() => openCast({ title: "", targets: [] })}><Icon name="send" size={14} />{t("cast.title")}</button>{/if}

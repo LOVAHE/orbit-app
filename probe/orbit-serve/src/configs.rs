@@ -56,9 +56,13 @@ fn denied(path: &str, state: &str) -> Json<Value> {
 
 pub async fn open_root(app: &App, headers: &HeaderMap, id: &str, path: &str) -> Api<Json<Value>> {
     let asked = normalize_path(path).ok_or(super::bad("bad_path"))?;
-    let args = cfglift::resolve_args(&asked).ok_or(super::bad("bad_path"))?;
-    let (out, status) = run_on(app, headers, id, lifted(cfglift::PRELUDE_SCRIPT, &args), Vec::new(), 16384).await?;
+    let allow = super::sudo_allowed(app, headers, id);
+    let (script, args) = cfglift::prelude(&asked, allow).ok_or(super::bad("bad_path"))?;
+    let (out, status) = run_on(app, headers, id, lifted(script, &args), Vec::new(), 16384).await?;
     let (me, rest) = cfglift::parse_me(&out).ok_or(super::bad("unreachable"))?;
+    if !allow && !me.root {
+        return Ok(denied(&asked, "denied"));
+    }
     let real = match cfglift::resolved(status, rest) {
         Ok(real) => real,
         Err(state) => return Ok(denied(&asked, state)),
@@ -97,9 +101,13 @@ pub async fn open_root(app: &App, headers: &HeaderMap, id: &str, path: &str) -> 
 
 pub async fn list_root(app: &App, headers: &HeaderMap, id: &str, dir: &str) -> Api<Json<Value>> {
     let asked = normalize_path(dir).filter(|d| d == dir).ok_or(super::bad("bad_path"))?;
-    let args = cfglift::resolve_args(&asked).ok_or(super::bad("bad_path"))?;
-    let (out, status) = run_on(app, headers, id, lifted(cfglift::PRELUDE_SCRIPT, &args), Vec::new(), 16384).await?;
+    let allow = super::sudo_allowed(app, headers, id);
+    let (script, args) = cfglift::prelude(&asked, allow).ok_or(super::bad("bad_path"))?;
+    let (out, status) = run_on(app, headers, id, lifted(script, &args), Vec::new(), 16384).await?;
     let (me, rest) = cfglift::parse_me(&out).ok_or(super::bad("unreachable"))?;
+    if !allow && !me.root {
+        return Ok(Json(json!({ "state": "denied" })));
+    }
     match cfglift::resolved(status, rest) {
         Ok(real) if real == asked => {}
         Ok(_) => return Ok(Json(json!({ "state": "failed" }))),

@@ -8,6 +8,7 @@
   import { openEditor, openFile } from "../../lib/cfgedit.svelte.js";
   import { unfold } from "../motion.js";
   import { LimitNote } from "#mode";
+  import { sudoOff } from "../../lib/sudo.js";
 
   let { server, query, onplan = null } = $props();
   const I = $derived(fmt());
@@ -43,7 +44,7 @@
   const full = $derived(fullOf(h));
   const when = at => new Intl.DateTimeFormat(window.LOCALES[I.lang].intl, { dateStyle: "medium", timeStyle: "medium" }).format(at);
   const brief = at => new Intl.DateTimeFormat(window.LOCALES[I.lang].intl, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(at);
-  const STATES = { unreadable: "cf.root", denied: "cf.denied", too_big: "cf.too_big", binary: "cf.binary", absent: "cf.absent", failed: "cf.failed" };
+  const STATES = $derived({ unreadable: "cf.root", denied: sudoOff(server) ? "sd.tag" : "cf.denied", too_big: "cf.too_big", binary: "cf.binary", absent: "cf.absent", failed: "cf.failed" });
   const SRC = { save: "cv.src.save", hand: "cfs.hand", first: "cv.src.first" };
   const dirOf = p => p.slice(0, p.lastIndexOf("/") + 1);
   const baseOf = p => p.slice(p.lastIndexOf("/") + 1) || p;
@@ -293,6 +294,7 @@
       <div class="cfhd"><b>{baseOf(f.path)}</b><span>{dirOf(f.path)}</span></div>
     {/if}
     <Facts pairs={factsOf(f)} />
+    {#if f.state === "denied" && sudoOff(server)}<div class="cfoff" data-off={f.path}>{t("sd.off")}</div>{/if}
     {#if cur[f.path] && cur[f.path].via && f.state !== "denied"}<code class="cfvia" data-via={f.path}>{cur[f.path].via}</code>{/if}
     {#if (f.ok && f.path.startsWith("/")) || f.user}
       <div class="cfacts">
@@ -506,6 +508,7 @@
   .cfvia { display: block; margin-top: 10px; padding: 8px 10px; background: var(--surface); font: 500 12.5px/1.5 var(--font-mono); white-space: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; user-select: text; -webkit-user-select: text; }
   .cfvia::-webkit-scrollbar { display: none; }
   .cfdir .cfvia { margin-top: 0; }
+  .cfoff { margin-top: 10px; color: var(--ink-2); font-size: var(--text-label); }
   .cfdir .cfcap { margin-top: 6px; font-size: var(--text-label); }
   .cfsubd > .cfw { margin-left: 14px; }
   .cfmorebar { display: flex; padding: 8px 8px 10px 30px; border-top: 1px solid var(--rule); }

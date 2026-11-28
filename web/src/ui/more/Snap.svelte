@@ -9,6 +9,7 @@
   import { pctOf } from "../../lib/util.js";
   import { joinDot } from "../../lib/adapt.js";
   import { joinGroupCommand } from "../../lib/group.js";
+  import { sudoOff } from "../../lib/sudo.js";
   import { loadView, viewOf, watchView } from "../../lib/view.svelte.js";
 
   let { server, x, kind, query, onrun = null } = $props();
@@ -148,7 +149,7 @@
     {#snippet detail(u)}
       <Facts pairs={[[t("c.unit"), u.unit], [t("c.desc"), u.desc], [t("c.state"), u.bad ? joinDot([u.active, u.sub]) : ""]]} />
       <Act {server} actions={unitActs(u)} />
-      <div class="ujc"><JournalCard {server} id="ujcard" fixed={"u:" + u.unit} onfix={onrun ? joinGroup : null} /></div>
+      <div class="ujc"><JournalCard {server} id="ujcard" fixed={"u:" + u.unit} onfix={onrun && !sudoOff(server) ? joinGroup : null} /></div>
     {/snippet}
   </Grid>
 {:else if kind === "sen"}

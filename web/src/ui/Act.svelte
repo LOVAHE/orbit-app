@@ -5,8 +5,9 @@
   import { openTerm } from "../lib/acts.svelte.js";
   import ActTry from "./ActTry.svelte";
   import { copyText } from "../lib/shell.js";
+  import { needsSudo } from "../lib/sudo.js";
 
-  let { server, actions, ondone = null, lead = null, hold = "" } = $props();
+  let { server, actions, ondone = null, lead = null, hold = "", nonote = false } = $props();
   let cur = $state(null);
   let busy = $state("");
   let trying = $state("");
@@ -57,18 +58,20 @@
   }
 
   const atEnd = x => !!(x.danger || x.end);
+  const locked = x => needsSudo(server, x);
   const close = () => ((cur = null), (res = null));
   const copy = () => copyText(cur.command);
   const term = () => openTerm(server.id, cur.command, cur.x.label);
 </script>
 
-{#snippet one(x)}<button type="button" class="btn btn-sm {x.danger ? 'btn-danger' : 'btn-secondary'}" class:m-busy={busy === (x.id || x.kind)} data-act={x.kind} data-id={x.id || null} disabled={!!busy || !!hold} onclick={() => ask(x)}>{x.label}</button>{/snippet}
+{#snippet one(x)}<button type="button" class="btn btn-sm {x.danger ? 'btn-danger' : 'btn-secondary'}" class:m-busy={busy === (x.id || x.kind)} data-act={x.kind} data-id={x.id || null} disabled={!!busy || !!hold || locked(x)} onclick={() => ask(x)}>{x.label}</button>{/snippet}
 <div class="acts">
   {#if lead}{@render lead()}{/if}
   {#each actions.filter(x => !atEnd(x)) as x (x.id || x.kind)}{#if x.lead}<span class="alead">{@render x.lead()}{@render one(x)}</span>{:else}{@render one(x)}{/if}{/each}
   <span class="aerr">{error}</span>
   {#if trying && busy === trying}<span class="anote" data-act="try">{t("fw.try")}</span>{/if}
   {#if hold && !busy && !cur}<span class="anote" data-act="held">{hold}</span>{/if}
+  {#if !nonote && actions.some(locked)}<span class="anote" data-act="sudooff">{t("sd.off")}</span>{/if}
   {#if actions.some(atEnd)}<span class="btn-end">{#each actions.filter(atEnd) as x (x.id || x.kind)}{#if x.lead}<span class="alead">{@render x.lead()}{@render one(x)}</span>{:else}{@render one(x)}{/if}{/each}</span>{/if}
 </div>
 {#if cur}

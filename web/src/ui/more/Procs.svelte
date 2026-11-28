@@ -41,7 +41,7 @@
   {#snippet detail(p)}
     <p class="cmdline">{p.args}</p>
     <Facts pairs={[[t("c.pid"), p.pid], [t("c.user"), p.user], [t("c.cpu"), I.num(p.cpu_pct, 1)], [t("c.mempct"), I.num(p.mem_pct, 1)], [t("c.mem"), I.size(p.rss)], [t("c.time"), I.dur(p.elapsed_s)], [t("c.nice"), p.ni ?? "—"]]} />
-    <Act {server} actions={[{ kind: "proc.term", label: t("act.term"), danger: true }, { kind: "proc.kill", label: t("act.kill"), danger: true }].map(a => ({ ...a, a: p.pid, c: age(p), sudo: p.user !== server.user }))} ondone={() => loadView(server.id, "procs", true)} />
+    <Act {server} actions={[{ kind: "proc.term", label: t("act.term"), danger: true }, { kind: "proc.kill", label: t("act.kill"), danger: true }].map(a => ({ ...a, a: p.pid, c: age(p), sudo: server.user !== "root" && p.user !== server.user }))} ondone={() => loadView(server.id, "procs", true)} />
     {#if !p.ghost}
       {@const n = pickOf(p)}
       {@const tag = niceTag(n)}
@@ -51,7 +51,7 @@
         {#if tag}<span class="tag xs {tag.cls}">{tag.label}</span>{/if}
       </div>
       {#key p.pid + ":" + n}
-        <Act {server} actions={[{ kind: "proc.renice", label: t("act.renice"), a: p.pid, b: String(n), c: age(p), sudo: p.user !== server.user || n < (p.ni ?? 0) }]} ondone={() => loadView(server.id, "procs", true)} />
+        <Act {server} actions={[{ kind: "proc.renice", label: t("act.renice"), a: p.pid, b: String(n), c: age(p), sudo: server.user !== "root" && (p.user !== server.user || n < (p.ni ?? 0)) }]} ondone={() => loadView(server.id, "procs", true)} />
       {/key}
     {/if}
   {/snippet}

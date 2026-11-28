@@ -1,4 +1,31 @@
 (function () {
+  var root = document.documentElement;
+  var hook = function (k) { try { return window.__orbitE2E === true ? sessionStorage.getItem("orbit.e2e." + k) : null; } catch (e) { return null; } };
+  var nav = navigator;
+  var plat = (nav.userAgentData && nav.userAgentData.platform) || nav.platform || "";
+  root.setAttribute("data-pick", hook("pick") || (/^(mac|iphone|ipad|ipod)/i.test(plat) ? "native" : "drawn"));
+  var flags = hook("flags");
+  if (!flags) {
+    var seen = null;
+    try { seen = JSON.parse(localStorage.getItem("orbit.flags") || "null"); } catch (e) {}
+    if (seen && seen.ua === nav.userAgent) flags = seen.f;
+    else {
+      try {
+        var cv = document.createElement("canvas");
+        cv.width = cv.height = 1;
+        var cx = cv.getContext("2d", { willReadFrequently: true });
+        cx.textBaseline = "top";
+        cx.font = '100px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Twemoji Mozilla","EmojiOne Color","Android Emoji",sans-serif';
+        cx.scale(0.01, 0.01);
+        var ink = function (c) { cx.clearRect(0, 0, 100, 100); cx.fillStyle = c; cx.fillText("\ud83c\udde8\ud83c\udded", 0, 0); return cx.getImageData(0, 0, 1, 1).data.join(","); };
+        var w = ink("#fff");
+        flags = w === ink("#000") && w.indexOf("0,0,0,") !== 0 ? "system" : "font";
+        localStorage.setItem("orbit.flags", JSON.stringify({ ua: nav.userAgent, f: flags }));
+      } catch (e) { flags = "system"; }
+    }
+  }
+  if (flags === "font") root.setAttribute("data-flags", "font");
+
   var me = null;
   try {
     me = fetch("/api/me", { credentials: "same-origin" })

@@ -87,6 +87,13 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .scrim { align-items: center; justify-content: center; }
   .scrim .panel { width: 440px; padding: 16px 18px 18px; }
 }
+@media (min-width: 701px) {
+  .scrim.anchored { display: block; background: transparent; }
+  .scrim.anchored .panel { position: fixed; box-shadow: var(--shadow); transform: translateY(-6px); outline: none; }
+  .scrim.anchored.open .panel { transform: none; }
+}
+html[data-motion="reduce"] .scrim.anchored .panel { transform: none; }
+.btn[aria-expanded="true"] { background: var(--fill-strong); }
 @media (max-width: 700px) {
   .ovwrap { padding: 0 10px 40px; }
   .ovtop { padding-top: 40px; height: 96px; }

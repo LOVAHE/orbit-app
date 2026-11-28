@@ -92,3 +92,28 @@ pub fn sudo_n(sudo: bool, cmd: Vec<String>) -> Vec<String> {
     out.extend(cmd);
     out
 }
+
+pub const SUDO_OFF: &str = "sudo_off";
+
+fn elevator(word: &str) -> bool {
+    matches!(word.rsplit('/').next().unwrap_or(word), "sudo" | "doas")
+}
+
+pub fn elevates(steps: &[Vec<String>]) -> bool {
+    steps.iter().any(|s| s.first().is_some_and(|w| elevator(w)))
+}
+
+pub fn sudo_gate(allow: bool, steps: Vec<Vec<String>>) -> Result<Vec<Vec<String>>, &'static str> {
+    if !allow && elevates(&steps) {
+        return Err(SUDO_OFF);
+    }
+    Ok(steps)
+}
+
+pub fn starts_elevated(command: &str) -> bool {
+    command.split_whitespace().next().is_some_and(elevator)
+}
+
+pub fn command_elevates(command: &str) -> bool {
+    command.split(|c: char| c.is_whitespace() || ";&|()`$'\"<>{}".contains(c)).any(|w| !w.is_empty() && elevator(w))
+}

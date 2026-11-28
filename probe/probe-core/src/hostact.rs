@@ -1197,3 +1197,7 @@ pub fn upgrade_one(manager: &str, elevate: &str, name: &str) -> Option<String> {
     let one = pkg_commands(manager, elevate).one?;
     package_ok(name).then(|| elevate_command(&format!("{one} {name}"), elevate))
 }
+
+pub fn firewall_command(allow: bool) -> &'static str {
+    if allow { "sh -s" } else { "sh -s -- nosudo" }
+}

@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
   import Tags from "./Tags.svelte";
   import Icon from "./Icon.svelte";
+  import Pick from "./Pick.svelte";
   import ChatLog from "./ChatLog.svelte";
   import AskCard from "./AskCard.svelte";
   import { askOf } from "../lib/agentcast.svelte.js";
@@ -182,7 +183,7 @@
           <div class="lrow">
             <span class="n"><i class="dot {statusOf(s)}" style="margin-right:8px"></i>{s.name || s.host}{#if sub(s)}<i class="why">{sub(s)}</i>{/if}</span>
             {#if list.length}
-              <label class="awho" class:dim={!picked(s)} class:one={list.length < 2}><span class="al">{cur ? cur.name : ""}</span><select class="apick" aria-label={t("ag.agents")} value={cur ? cur.id : ""} disabled={!editing || list.length < 2} onchange={e => choose(s, list.find(a => a.id === e.target.value))}>{#each list as a (a.id)}<option value={a.id} data-agent={a.id} class:on={cur && cur.id === a.id}>{a.name}</option>{/each}</select>{#if list.length > 1}<Icon name="chevron" size={11} />{/if}</label>
+              <label class="awho" class:dim={!picked(s)} class:one={list.length < 2}><span class="al">{cur ? cur.name : ""}</span><Pick cls="apick" bare label={t("ag.agents")} value={cur ? cur.id : ""} disabled={!editing || list.length < 2} options={list.map(a => ({ value: a.id, label: a.name, data: { agent: a.id }, on: !!(cur && cur.id === a.id) }))} onchange={v => choose(s, list.find(a => a.id === v))} />{#if list.length > 1}<Icon name="chevron" size={11} />{/if}</label>
             {:else if ready(s) && !sub(s)}
               <span class="awho skl"><i></i></span>
             {/if}
@@ -282,8 +283,8 @@
   .awho:focus-within .al { color: var(--ink); }
   .awho :global(svg) { flex: none; transform: rotate(90deg); color: var(--ink-3); pointer-events: none; }
   .awho.dim { opacity: 0.45; }
-  .apick { position: absolute; inset: -6px 0; width: 100%; height: calc(100% + 12px); opacity: 0; appearance: none; -webkit-appearance: none; border: 0; font-size: 16px; cursor: pointer; }
-  .apick:disabled { opacity: 0; cursor: default; pointer-events: none; }
+  .awho :global(.apick) { position: absolute; inset: -6px 0; width: 100%; height: calc(100% + 12px); opacity: 0; appearance: none; -webkit-appearance: none; border: 0; font-size: 16px; cursor: pointer; }
+  .awho :global(.apick:disabled) { opacity: 0; cursor: default; pointer-events: none; }
   .awho.skl { width: 72px; }
   .awho.skl i { display: block; width: 100%; height: 10px; background: var(--fill-strong); animation: sk-pulse 1500ms ease-in-out infinite; }
   .form textarea { height: 120px; min-height: 64px; }

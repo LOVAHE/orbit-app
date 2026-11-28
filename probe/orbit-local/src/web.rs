@@ -99,6 +99,7 @@ pub struct Core {
     pub serve: orbit_serve::Shared,
     pub local: Arc<Local>,
     pub entered: AtomicBool,
+    pub proof: String,
     pub seed: String,
     pub store: Store,
     pub vault: tokio::sync::Mutex<Vault>,
@@ -119,7 +120,7 @@ async fn access(State(core): State<Shared>, req: Request, next: Next) -> Respons
     if !local.right_host(req.headers()) {
         return refused();
     }
-    if req.uri().path() == "/enter" {
+    if req.uri().path() == "/enter" || req.uri().path().starts_with("/alive/") {
         return next.run(req).await;
     }
     if !local.holds_cookie(req.headers()) {
@@ -140,6 +141,22 @@ async fn enter(State(core): State<Shared>, uri: Uri) -> Response {
     }
     let set = format!("orbit_sid={}; HttpOnly; SameSite=Strict; Path=/", core.local.token);
     ([(header::SET_COOKIE, set)], Redirect::to("/app/")).into_response()
+}
+
+pub fn prove(proof: &str, challenge: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(proof.as_bytes());
+    h.update(b"\n");
+    h.update(challenge.as_bytes());
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+async fn alive(State(core): State<Shared>, AxPath(challenge): AxPath<String>) -> Response {
+    if challenge.is_empty() || challenge.len() > 64 {
+        return refused();
+    }
+    prove(&core.proof, &challenge).into_response()
 }
 
 async fn me(State(core): State<Shared>) -> Json<Value> {
@@ -232,6 +249,7 @@ pub fn router(core: Shared) -> Router {
     Router::new()
         .route("/", get(|| async { Redirect::temporary("/app/") }))
         .route("/enter", get(enter))
+        .route("/alive/:challenge", get(alive))
         .with_state(core.clone())
         .nest("/api", api)
         .merge(page(&core))

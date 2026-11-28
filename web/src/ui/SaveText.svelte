@@ -6,6 +6,7 @@
   import { downloadFile } from "../lib/configs.svelte.js";
   import { diffLines, hunks } from "../lib/diff.js";
   import { copyText } from "../lib/shell.js";
+  import { sudoOff } from "../lib/sudo.js";
 
   let { server, target, before, after, onback, onsaved = null, onreload = null, onagainst = null } = $props();
   let command = $state("");
@@ -14,11 +15,13 @@
   let error = $state("");
   const lines = $derived(hunks(diffLines(before, after)));
   const HOW = { rename: "ed.m.rename", copy: "ed.m.copy", sudo: "ed.m.sudo" };
+  const off = $derived(target.how === "sudo" && sudoOff(server));
 
   $effect(() => {
     const x = target;
     untrack(() => {
       command = "";
+      if (off) return;
       planSave(server, x).then(c => (command = c)).catch(e => (error = errText(e.message, server)));
     });
   });
@@ -67,6 +70,7 @@
     </div>
   {/if}
   {#if error}<div class="ares bad" id="ederr">{error}</div>{/if}
+  {#if off}<div class="edoff" id="edoff">{t("sd.off")}</div>{/if}
 </section>
 <footer class="cbar">
   <button type="button" class="btn btn-primary" class:m-busy={busy} id="edsave" disabled={busy || !command || (res && res.state !== "failed" && res.state !== "refused")} onclick={save}>{t("ed.save")}</button>
@@ -74,6 +78,7 @@
 </footer>
 
 <style>
+  .edoff { margin-top: 10px; color: var(--ink-2); font-size: var(--text-label); }
   .svcard { padding: 14px 14px 12px; margin-bottom: 6px; }
   .cfdiff { margin-top: 12px; padding: 8px 0; background: var(--surface); font: 400 12px/1.5 var(--font-mono); user-select: text; -webkit-user-select: text; }
   .cfl { display: grid; grid-template-columns: 44px minmax(0, 1fr); }
