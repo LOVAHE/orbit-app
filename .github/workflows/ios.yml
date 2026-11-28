@@ -99,8 +99,9 @@ jobs:
         run: |
           f="$RUNNER_TEMP/build.log"
           [ -f "$f" ] || exit 0
-          body=$(grep -aE "error|Error|FAILED|failed|undefined|cannot|not found|No such" "$f" | tail -n 40 | cut -c1-240)
-          [ -n "$body" ] || body=$(tail -n 40 "$f" | cut -c1-240)
+          clean=$(sed -e 's/\x1b\[[0-9;]*m//g' "$f" | grep -avE "Downloaded|Downloading|Compiling|Download https|^\s*$")
+          body=$(printf '%s\n' "$clean" | grep -aE "(^|[^a-z])(error|Error|ERROR)(:|\[| )|FAILED|FAILURE|went wrong|^> |Could not|Caused by|cannot|undefined|No such|not found|fatal|denied|unresolved|expected" | tail -n 45 | cut -c1-260)
+          body="$body"$'\n'"--"$'\n'"$(printf '%s\n' "$clean" | tail -n 12 | cut -c1-260)"
           body="${body//'%'/'%25'}"
           body="${body//$'\r'/'%0D'}"
           body="${body//$'\n'/'%0A'}"
