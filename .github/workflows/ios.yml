@@ -122,6 +122,70 @@ jobs:
           archive: false
           if-no-files-found: error
 
+      - name: Extract the package the way installers do
+        run: |
+          cd "$RUNNER_TEMP"
+          cat > lcx.c <<'SRC'
+          #include <stdio.h>
+          #include <string.h>
+          #include <archive.h>
+          #include <archive_entry.h>
+          static int copy_data(struct archive *ar, struct archive *aw) {
+            const void *buff; size_t size; la_int64_t offset; int r;
+            for (;;) {
+              r = archive_read_data_block(ar, &buff, &size, &offset);
+              if (r == ARCHIVE_EOF) return ARCHIVE_OK;
+              if (r < ARCHIVE_OK) return r;
+              r = archive_write_data_block(aw, buff, size, offset);
+              if (r < ARCHIVE_OK) { printf("write: %s\n", archive_error_string(aw)); return r; }
+            }
+          }
+          int main(int argc, char **argv) {
+            struct archive *a, *ext; struct archive_entry *entry; int r;
+            int flags = ARCHIVE_EXTRACT_TIME | ARCHIVE_EXTRACT_PERM | ARCHIVE_EXTRACT_ACL | ARCHIVE_EXTRACT_FFLAGS;
+            printf("%s\n", archive_version_details());
+            a = archive_read_new(); archive_read_support_format_all(a); archive_read_support_filter_all(a);
+            if ((r = archive_read_open_filename(a, argv[1], 10240))) { printf("open %d: %s\n", r, archive_error_string(a)); return 1; }
+            while ((r = archive_read_next_header(a, &entry)) != ARCHIVE_EOF) {
+              printf("pass1 %d %s %lld %s\n", r, archive_entry_pathname(entry) ? archive_entry_pathname(entry) : "-", (long long)archive_entry_size(entry), r < ARCHIVE_OK ? archive_error_string(a) : "");
+              if (r < ARCHIVE_WARN) { printf("FAIL pass1\n"); return 1; }
+            }
+            archive_read_close(a); archive_read_free(a);
+            a = archive_read_new(); archive_read_support_format_all(a); archive_read_support_filter_all(a);
+            if ((r = archive_read_open_filename(a, argv[1], 10240))) { printf("open2 %d\n", r); return 1; }
+            ext = archive_write_disk_new(); archive_write_disk_set_options(ext, flags); archive_write_disk_set_standard_lookup(ext);
+            while ((r = archive_read_next_header(a, &entry)) != ARCHIVE_EOF) {
+              if (r < ARCHIVE_OK) printf("pass2 header %d: %s\n", r, archive_error_string(a));
+              if (r < ARCHIVE_WARN) break;
+              char out[4096]; snprintf(out, sizeof out, "%s/%s", argv[2], archive_entry_pathname(entry));
+              archive_entry_set_pathname(entry, out);
+              r = archive_write_header(ext, entry);
+              if (r < ARCHIVE_OK) printf("pass2 write_header %d: %s\n", r, archive_error_string(ext));
+              else if (archive_entry_size(entry) > 0) { r = copy_data(a, ext); if (r < ARCHIVE_OK) printf("pass2 data %d\n", r); if (r < ARCHIVE_WARN) break; }
+              r = archive_write_finish_entry(ext);
+              if (r < ARCHIVE_OK) printf("pass2 finish %d: %s\n", r, archive_error_string(ext));
+              if (r < ARCHIVE_WARN) break;
+            }
+            printf("OK pass2\n");
+            return 0;
+          }
+          SRC
+          sed -i '' 's/^          //' lcx.c
+          brew list libarchive > /dev/null 2>&1 || brew install libarchive > /dev/null
+          inc="$(brew --prefix libarchive)/include"
+          clang -I"$inc" lcx.c -larchive -o lcx-system
+          clang -I"$inc" lcx.c -L"$(brew --prefix libarchive)/lib" -larchive -o lcx-brew
+          ipa="$GITHUB_WORKSPACE/apps/ios/build/Orbit.ipa"
+          body=$(
+            echo "== head"; xxd -l 80 "$ipa"
+            echo "== zipinfo"; zipinfo "$ipa"
+            for v in system brew; do rm -rf "x-$v" && mkdir "x-$v"; echo "== $v"; ./lcx-$v "$ipa" "x-$v" 2>&1 | head -n 30; echo "exit $?"; ls "x-$v/Payload" 2>&1; done
+          )
+          body="${body//'%'/'%25'}"
+          body="${body//$'\r'/'%0D'}"
+          body="${body//$'\n'/'%0A'}"
+          echo "::notice title=extract::$body"
+
       - name: Publish to the draft release
         if: github.ref == 'refs/heads/work'
         env:
