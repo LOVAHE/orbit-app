@@ -105,11 +105,12 @@ jobs:
             echo "::error::the release package is debuggable"
             exit 1
           fi
+          cp "$apk" "$RUNNER_TEMP/orbit-android.apk"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: orbit-android-release
-          path: apps/android/app/build/outputs/apk/release/app-release.apk
+          path: ${{ runner.temp }}/orbit-android.apk
+          archive: false
           if-no-files-found: error
 
       - name: Report
