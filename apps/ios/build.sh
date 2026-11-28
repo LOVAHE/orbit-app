@@ -42,8 +42,9 @@ xcodebuild archive \
 
 mkdir -p "$build/ipa/Payload"
 cp -R "$build/Orbit.xcarchive/Products/Applications/Orbit.app" "$build/ipa/Payload/"
+codesign --force --sign - --timestamp=none "$build/ipa/Payload/Orbit.app"
 rm -f "$build/Orbit.ipa"
 (cd "$build/ipa" && zip -qry "$build/Orbit.ipa" Payload)
 
 echo "Simulator app: $build/DerivedData/Build/Products/Debug-iphonesimulator/Orbit.app"
-echo "Unsigned IPA: $build/Orbit.ipa"
+echo "IPA (ad hoc signature): $build/Orbit.ipa"

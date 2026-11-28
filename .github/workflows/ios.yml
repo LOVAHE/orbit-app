@@ -89,9 +89,28 @@ jobs:
           name: simulator-screenshot
           path: ${{ runner.temp }}/launch.png
 
+      - name: Check the package
+        run: |
+          cd "$RUNNER_TEMP"
+          rm -rf ipa-check && mkdir ipa-check
+          unzip -q "$GITHUB_WORKSPACE/apps/ios/build/Orbit.ipa" -d ipa-check
+          app=ipa-check/Payload/Orbit.app
+          codesign --verify --verbose=2 "$app"
+          body=$(
+            ls -l "$GITHUB_WORKSPACE/apps/ios/build/Orbit.ipa" | awk '{print "ipa bytes " $5}'
+            find ipa-check -maxdepth 3 | sort | head -n 40
+            lipo -info "$app/Orbit"
+            /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :CFBundleExecutable" -c "Print :MinimumOSVersion" -c "Print :CFBundleShortVersionString" "$app/Info.plist"
+            codesign -dv "$app" 2>&1 | grep -E "Identifier|Signature|flags"
+          )
+          body="${body//'%'/'%25'}"
+          body="${body//$'\r'/'%0D'}"
+          body="${body//$'\n'/'%0A'}"
+          echo "::notice title=package::$body"
+
       - uses: actions/upload-artifact@v4
         with:
-          name: Orbit.ipa
+          name: orbit-ios
           path: apps/ios/build/Orbit.ipa
 
       - name: Report
