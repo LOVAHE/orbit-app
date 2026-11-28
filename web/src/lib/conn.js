@@ -1,10 +1,10 @@
-import { app, data, entry, liveOf, TAB } from "./store.svelte.js";
-import { cachePut, saveQuietly, sealedConnect } from "./crypto.js";
+import { app, data, entry, keys, liveOf, TAB } from "./store.svelte.js";
+import { cacheDel, cachePut, readVault, saved, saveQuietly, sealedConnect, whenStale } from "./crypto.js";
 import { endAlerts, noteAlerts } from "./alerts.svelte.js";
 import { locate, needsLocate } from "./place.js";
 import { api, clamp, pctOf } from "./util.js";
 import { applyPatch } from "./patch.js";
-import { watchedOf } from "./watched.js";
+import { relook, watchedOf } from "./watched.js";
 import { serverChanged } from "#mode";
 
 const RETRY = [2000, 5000, 15000, 30000];
@@ -22,7 +22,7 @@ function retry(s) {
   D.tries++;
   D.retryT = setTimeout(() => {
     D.retryT = 0;
-    if (known(s) && data.get(s.id) === D) connect(s);
+    if (known(s) && data.get(s.id) === D) connect(s, true);
   }, wait);
 }
 
@@ -100,6 +100,7 @@ async function measure(s, L) {
     for (let i = 0; i < 2; i++) {
       const from = performance.now();
       const r = await api("/ping", { id: s.id });
+      if (r.gone) return;
       const total = performance.now() - from;
       if (best == null || total < best) {
         best = total;
@@ -112,7 +113,73 @@ async function measure(s, L) {
   L.hop = Math.min(L.latency, Math.max(0, Math.round(hop)));
 }
 
-export async function connect(s, resume) {
+const LINK = ["host", "port", "user", "key", "pin", "interval"];
+const linkOf = s => JSON.stringify([...LINK.map(k => s[k] ?? null), s.sudo !== false]);
+let syncing = null;
+let heard = 0;
+
+function heardGen(g) {
+  if (g > heard) heard = g;
+  if (heard > keys.gen && !syncing) resync();
+}
+
+function dropServer(id) {
+  api("/disconnect", { id }).catch(() => {});
+  forget(id);
+  cacheDel(id);
+  if (app.sheet && app.sheet.id === id) app.sheet = null;
+  if (app.view.id === id) app.view = { range: 0, id: null, name: "list" };
+}
+
+export function resync(skip) {
+  if (syncing) return skip ? syncing.then(read => (read ? undefined : resync(skip))) : syncing;
+  let ok = false;
+  syncing = (async () => {
+    await saved();
+    if (!skip && heard <= keys.gen) return false;
+    const { gen, vault } = await readVault();
+    if (gen < keys.gen) return false;
+    keys.gen = gen;
+    const had = new Map(app.vault.servers.map(s => [s.id, s]));
+    const moved = [];
+    const looked = [];
+    const servers = vault.servers.map(f => {
+      const old = had.get(f.id);
+      if (!old) {
+        moved.push(f.id);
+        return f;
+      }
+      had.delete(f.id);
+      if (JSON.stringify(old) === JSON.stringify(f)) return old;
+      if (linkOf(old) !== linkOf(f)) moved.push(f.id);
+      else if (JSON.stringify(watchedOf(old)) !== JSON.stringify(watchedOf(f))) looked.push(old);
+      for (const k of Object.keys(old)) if (!(k in f)) delete old[k];
+      return Object.assign(old, f);
+    });
+    for (const k of Object.keys(app.vault)) if (k !== "servers" && !(k in vault)) delete app.vault[k];
+    for (const [k, v] of Object.entries(vault)) if (k !== "servers") app.vault[k] = v;
+    app.vault.servers = servers;
+    for (const id of had.keys()) dropServer(id);
+    looked.forEach(relook);
+    for (const s of app.vault.servers) {
+      if (s.id === skip || !moved.includes(s.id)) continue;
+      entry(s.id).tries = 0;
+      connect(s, true);
+    }
+    ok = true;
+    return true;
+  })()
+    .catch(() => false)
+    .finally(() => {
+      syncing = null;
+      if (ok && heard > keys.gen) resync();
+    });
+  return syncing;
+}
+
+whenStale(() => resync(true));
+
+export async function connect(s, resume, again) {
   const D = entry(s.id);
   const L = liveOf(s.id);
   const gen = ++D.gen;
@@ -132,7 +199,7 @@ export async function connect(s, resume) {
     const r = await sealedConnect({
       id: s.id, host: s.host, port: +s.port || 22, user: s.user, key: s.key, pin: s.pin || null,
       interval_ms: every, locate: needsLocate(s), tab: TAB, resume: !!resume, watch: watchedOf(s),
-      sudo: s.sudo !== false,
+      sudo: s.sudo !== false, gen: keys.gen,
     });
     if (!mine()) return;
     clearInterval(D.pinger);
@@ -148,6 +215,12 @@ export async function connect(s, resume) {
       const es = (D.es = new EventSource("/api/stream/" + s.id));
       seq = 0;
       watch();
+      es.addEventListener("vault", ev => {
+        if (!mine()) return es.close();
+        try {
+          heardGen(JSON.parse(ev.data).vault);
+        } catch (e) {}
+      });
       es.onmessage = ev => {
         if (!mine()) return es.close();
         const m = JSON.parse(ev.data);
@@ -182,6 +255,12 @@ export async function connect(s, resume) {
   } catch (e) {
     if (!mine()) return;
     if (e.message === "signed_out") return onSignedOut();
+    if (e.message === "stale" && !again) {
+      await resync(s.id);
+      const f = app.vault.servers.find(x => x.id === s.id);
+      if (f && mine()) connect(f, resume, true);
+      return;
+    }
     L.state = "error";
     L.error = e.message;
     retry(s);

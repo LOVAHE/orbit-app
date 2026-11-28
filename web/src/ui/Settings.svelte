@@ -70,7 +70,14 @@
       const have = new Set(app.vault.servers.map(s => s.id));
       const add = (old.servers || []).filter(s => s && s.id && s.host && s.user && s.key && !have.has(s.id));
       app.vault.servers.push(...add);
-      await saveVault();
+      try {
+        await saveVault();
+      } catch (e) {
+        app.vault.servers = app.vault.servers.filter(s => !add.some(x => x.id === s.id));
+        error = errText(e.message);
+        file.value = "";
+        return;
+      }
       add.forEach(s => connect(app.vault.servers.find(x => x.id === s.id)));
       onclose();
     } catch (e) {

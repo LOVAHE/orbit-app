@@ -111,7 +111,7 @@ pub fn start(config: Config) -> Result<u16, String> {
     let listener = bind(&config.data_dir).map_err(|e| format!("bind: {e}"))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     probe_ssh::public_only(false);
-    let local = Arc::new(web::Local::new(config.token, port));
+    let local = Arc::new(web::Local::new(config.token, port, vault.gen));
     let proof = orbit_serve::token(32);
     let serve_app = Arc::new(orbit_serve::App::new(local.clone(), orbit_serve::versions::Store::new(versions_dir, None)));
     let core = Arc::new(web::Core {

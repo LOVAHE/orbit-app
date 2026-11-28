@@ -78,25 +78,35 @@ export async function openBlob(blob) {
   return JSON.parse(dec(plain));
 }
 
-export async function loadVault(given) {
+export async function readVault(given) {
   const v = given || (await api("/vault"));
-  keys.gen = v.gen || 0;
   const next = v.blob ? await openBlob(v.blob) : { servers: [] };
   next.servers = next.servers || [];
   next.prefs = next.prefs || {};
-  app.vault = next;
+  return { gen: v.gen || 0, vault: next };
 }
+
+export async function loadVault(given) {
+  const { gen, vault } = await readVault(given);
+  keys.gen = gen;
+  app.vault = vault;
+}
+
+let onStale = () => location.reload();
+export const whenStale = fn => (onStale = fn);
 
 async function writeVault() {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc(keys.userId) }, keys.vault, enc(JSON.stringify(app.vault))));
+  const plain = enc(JSON.stringify(app.vault));
+  const gen = keys.gen;
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc(keys.userId) }, keys.vault, plain));
   const out = new Uint8Array(12 + ct.length);
   out.set(iv);
   out.set(ct, 12);
   try {
-    keys.gen = (await api("/vault", { blob: b64u(out), gen: keys.gen }, "PUT")).gen;
+    keys.gen = (await api("/vault", { blob: b64u(out), gen }, "PUT")).gen;
   } catch (e) {
-    if (e.message === "stale") location.reload();
+    if (e.message === "stale") onStale();
     throw e;
   }
 }
@@ -107,6 +117,8 @@ export function saveVault() {
   saving = run.catch(() => {});
   return run;
 }
+
+export const saved = () => saving;
 
 export const saveQuietly = () => saveVault().catch(() => {});
 

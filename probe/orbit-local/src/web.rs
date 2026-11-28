@@ -14,7 +14,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 pub const USER: &str = "local";
@@ -27,11 +27,12 @@ pub struct Local {
     token: String,
     host: String,
     origin: String,
+    gen: AtomicU64,
 }
 
 impl Local {
-    pub fn new(token: String, port: u16) -> Local {
-        Local { token, host: format!("127.0.0.1:{port}"), origin: format!("http://127.0.0.1:{port}") }
+    pub fn new(token: String, port: u16, gen: u64) -> Local {
+        Local { token, host: format!("127.0.0.1:{port}"), origin: format!("http://127.0.0.1:{port}"), gen: AtomicU64::new(gen) }
     }
 
     fn holds_cookie(&self, headers: &HeaderMap) -> bool {
@@ -93,6 +94,10 @@ impl Host for Local {
     fn ssh_signed_in(&self, _user: &str, _target: &str) {}
 
     fn note(&self, _user: &str, _what: &str) {}
+
+    fn vault_gen(&self, _user: &str) -> u64 {
+        self.gen.load(Ordering::Relaxed)
+    }
 }
 
 pub struct Core {
@@ -202,6 +207,8 @@ async fn vault_put(State(core): State<Shared>, Json(req): Json<VaultPut>) -> Api
             return Err(ApiErr(StatusCode::INTERNAL_SERVER_ERROR, "not_saved"));
         }
         *held = next;
+        core.local.gen.store(held.gen, Ordering::Relaxed);
+        core.serve.vault_moved(USER, held.gen);
         Ok(Json(json!({ "ok": true, "gen": held.gen })))
     };
     tokio::spawn(save).await.unwrap_or(Err(ApiErr(StatusCode::INTERNAL_SERVER_ERROR, "not_saved")))

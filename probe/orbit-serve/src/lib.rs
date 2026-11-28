@@ -81,6 +81,7 @@ pub trait Host: Send + Sync + 'static {
     fn ssh_failed(&self, user: &str, target: &str);
     fn ssh_signed_in(&self, user: &str, target: &str);
     fn note(&self, user: &str, what: &str);
+    fn vault_gen(&self, user: &str) -> u64;
 }
 
 pub struct App {
@@ -116,7 +117,19 @@ impl App {
     pub fn note(&self, user: &str, what: &str) {
         self.host.note(user, what)
     }
+
+    pub fn vault_moved(&self, user: &str, gen: u64) {
+        let mine = self.sessions_of(user);
+        let msg = format!("{VAULT_EVENT}{gen}}}");
+        for ((sid, _), l) in self.live.lock().unwrap().iter() {
+            if mine.contains(sid) && l.tx.receiver_count() > 0 {
+                let _ = l.tx.send(msg.clone());
+            }
+        }
+    }
 }
+
+const VAULT_EVENT: &str = "{\"vault\":";
 
 pub enum Cmd {
     Term { cols: u32, rows: u32, command: Option<String>, reply: oneshot::Sender<Option<Terminal>> },
@@ -250,6 +263,7 @@ struct ConnectReq {
     resume: Option<bool>,
     watch: Option<Vec<String>>,
     sudo: Option<bool>,
+    gen: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -283,6 +297,9 @@ pub async fn connect(State(app): State<Shared>, headers: HeaderMap, Json(sealed)
     if probe_core::safety::validate_id(&req.id).is_err() || req.host.trim().is_empty() || req.user.trim().is_empty() || req.key.len() > 32 * 1024 {
         return Err(bad("bad_server"));
     }
+    if req.gen.is_some_and(|g| g < app.host.vault_gen(&user_id)) {
+        return Err(ApiErr(StatusCode::CONFLICT, "stale"));
+    }
     let sig: [u8; 32] = {
         let mut h = Sha256::new();
         for part in [req.host.trim().as_bytes(), &req.port.unwrap_or(22).to_be_bytes(), req.user.trim().as_bytes(), req.key.as_bytes(), &req.interval_ms.unwrap_or(2000).to_be_bytes()] {
@@ -292,16 +309,16 @@ pub async fn connect(State(app): State<Shared>, headers: HeaderMap, Json(sealed)
         h.finalize().into()
     };
     if req.resume == Some(true) {
-        let live = app.live.lock().unwrap();
-        let same = live.get(&(sid.clone(), req.id.clone())).filter(|l| {
+        let mut live = app.live.lock().unwrap();
+        let same = live.get_mut(&(sid.clone(), req.id.clone())).filter(|l| {
             l.sig == sig
-                && l.tab == req.tab.clone().unwrap_or_default()
                 && l.sudo == req.sudo.unwrap_or(true)
                 && !l.stop.load(Ordering::Relaxed)
                 && l.last.lock().unwrap().is_some()
                 && req.pin.as_deref().filter(|p| !p.is_empty()).map_or(true, |p| p == l.fingerprint)
         });
         if let Some(l) = same {
+            l.tab = req.tab.clone().unwrap_or_default();
             l.leaving.store(false, Ordering::Relaxed);
             let _ = l.cmd.try_send(Cmd::Detect);
             set_watching(&l.watching, req.watch.clone().unwrap_or_default());
@@ -375,6 +392,10 @@ pub async fn connect(State(app): State<Shared>, headers: HeaderMap, Json(sealed)
     let alive = app.session_alive(&sid);
     let mine = app.sessions_of(&user_id);
     let caps = app.host.live_caps(&user_id);
+    if req.gen.is_some_and(|g| g < app.host.vault_gen(&user_id)) {
+        let _ = sess.close().await;
+        return Err(ApiErr(StatusCode::CONFLICT, "stale"));
+    }
     let refused = {
         let mut live = app.live.lock().unwrap();
         let full = live_full_in(&live, &mine, &key, caps);
@@ -795,7 +816,9 @@ const CHUNK_SECS: u64 = 600;
 async fn ping(State(app): State<Shared>, headers: HeaderMap, Json(req): Json<IdReq>) -> Api<Json<Value>> {
     app.check_post_origin(&headers)?;
     let (sid, _) = app.require(&headers)?;
-    let cmd = live_cmd(&app, &sid, &req.id)?;
+    let Ok(cmd) = live_cmd(&app, &sid, &req.id) else {
+        return Ok(Json(json!({ "gone": true })));
+    };
     let (reply, rx) = oneshot::channel();
     submit(&cmd, Cmd::Ping { reply }).await?;
     let ms = match tokio::time::timeout(Duration::from_secs(12), rx).await {
@@ -1149,7 +1172,7 @@ async fn term_session(mut ws: WebSocket, cmd: mpsc::Sender<Cmd>, allow: bool) {
 }
 
 async fn stream(State(app): State<Shared>, headers: HeaderMap, AxPath(id): AxPath<String>) -> Api<Sse<impl tokio_stream::Stream<Item = Result<Event, Infallible>>>> {
-    let (sid, _) = app.require(&headers)?;
+    let (sid, user) = app.require(&headers)?;
     let (rx, first) = {
         let live = app.live.lock().unwrap();
         let l = live.get(&(sid, id)).ok_or(ApiErr(StatusCode::NOT_FOUND, "not_connected"))?;
@@ -1157,8 +1180,9 @@ async fn stream(State(app): State<Shared>, headers: HeaderMap, AxPath(id): AxPat
         l.leaving.store(false, Ordering::Relaxed);
         (l.tx.subscribe(), held.clone())
     };
-    let head = tokio_stream::iter(first.into_iter().map(|(seq, v)| Ok(Event::default().data(delta::full(seq, &v)))));
-    let tail = BroadcastStream::new(rx).filter_map(|m| m.ok().map(|js| Ok(Event::default().data(js))));
+    let now = Event::default().event("vault").data(format!("{VAULT_EVENT}{}}}", app.host.vault_gen(&user)));
+    let head = tokio_stream::iter(std::iter::once(Ok(now)).chain(first.into_iter().map(|(seq, v)| Ok(Event::default().data(delta::full(seq, &v))))));
+    let tail = BroadcastStream::new(rx).filter_map(|m| m.ok().map(|js| Ok(if js.starts_with(VAULT_EVENT) { Event::default().event("vault").data(js) } else { Event::default().data(js) })));
     Ok(Sse::new(head.chain(tail)).keep_alive(KeepAlive::default()))
 }
 
@@ -1245,6 +1269,11 @@ pub fn fake_live() -> Live {
     }
 }
 
+#[cfg(any(test, feature = "testing"))]
+pub fn fake_listen(app: &App, sid: &str, id: &str) -> Option<broadcast::Receiver<String>> {
+    app.live.lock().unwrap().get(&(sid.to_string(), id.to_string())).map(|l| l.tx.subscribe())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1289,6 +1318,10 @@ mod tests {
         fn ssh_signed_in(&self, _user: &str, _target: &str) {}
 
         fn note(&self, _user: &str, _what: &str) {}
+
+        fn vault_gen(&self, _user: &str) -> u64 {
+            0
+        }
     }
 
     fn rig() -> Shared {

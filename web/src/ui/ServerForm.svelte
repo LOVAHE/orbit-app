@@ -20,10 +20,12 @@
   let port = $state(first.port);
   let place = $state(first.place);
   let key = $state("");
-  let sudo = $state(untrack(() => !s || s.sudo !== false));
+  const firstSudo = untrack(() => !s || s.sudo !== false);
+  let sudo = $state(firstSudo);
   const STEPS = [0, 1000, 2000, 3000, 5000, 10000, 15000, 30000, 60000];
   const usual = () => (prefs().interval != null ? prefs().interval : 2000);
-  let every = $state(untrack(() => (s ? (s.interval == null ? 2000 : s.interval) : usual())));
+  const firstEvery = untrack(() => (s ? (s.interval == null ? 2000 : s.interval) : usual()));
+  let every = $state(firstEvery);
   const steps = $derived(STEPS.map(ms => ({ ms, label: ms === 0 ? t("samp.fast") : t("secs", { n: ms / 1000 }) })));
   const isKey = v => v.includes("PRIVATE KEY-----") || v.trim().startsWith("-----BEGIN");
   let error = $state("");
@@ -37,10 +39,11 @@
 
   async function remove() {
     if (busy) return;
+    const me = s;
     error = "";
     busy = true;
     try {
-      await serverRemoving(s);
+      await serverRemoving(me);
     } catch (err) {
       busy = false;
       return fail(err.message);
@@ -48,17 +51,24 @@
     busy = false;
     busy = true;
     try {
-      await dropHistory(s.id);
+      await dropHistory(me.id);
     } catch (err) {
       busy = false;
       return fail(err.message);
     }
     busy = false;
-    await api("/disconnect", { id: s.id }).catch(() => {});
-    forget(s.id);
-    cacheDel(s.id);
-    app.vault.servers = app.vault.servers.filter(x => x.id !== s.id);
-    await saveVault();
+    await api("/disconnect", { id: me.id }).catch(() => {});
+    const at = app.vault.servers.indexOf(me);
+    forget(me.id);
+    cacheDel(me.id);
+    app.vault.servers = app.vault.servers.filter(x => x.id !== me.id);
+    try {
+      await saveVault();
+    } catch (err) {
+      if (!app.vault.servers.some(x => x.id === me.id)) app.vault.servers.splice(Math.max(0, at), 0, me);
+      connect(me, true);
+      return fail(err.message);
+    }
     onremoved();
   }
 
@@ -67,20 +77,25 @@
     if (!v.host || !v.user || (!s && !v.key)) return fail("bad_key");
     const loc = cityLookup(place);
     if (place.trim() && !loc) return fail("bad_place");
+    if (s && !app.vault.servers.includes(s)) return fail("act_gone");
     const before = s ? JSON.stringify(s) : null;
     const e = s || { id: randomId(), pin: null };
-    e.interval = every;
-    e.sudo = sudo;
-    const moved = s && (s.host !== v.host || String(s.port) !== v.port);
-    const retarget = s && (moved || s.user !== v.user);
-    Object.assign(e, { name: v.name, host: v.host, port: v.port, user: v.user });
+    const set = {};
+    if (!s || every !== firstEvery) set.interval = every;
+    if (!s || sudo !== firstSudo) set.sudo = sudo;
+    for (const k of ["name", "host", "port", "user"]) if (!s || { name, host, port, user }[k] !== first[k]) set[k] = v[k];
+    const moved = s && (("host" in set && s.host !== set.host) || ("port" in set && String(s.port) !== set.port));
+    const retarget = s && (moved || ("user" in set && s.user !== set.user));
+    Object.assign(e, set);
     if (v.key) e.key = isKey(v.key) ? v.key + "\n" : v.key;
     if (moved) {
       e.pin = null;
       if (e.loc && e.loc.src !== "user") delete e.loc;
     }
-    if (loc && !(e.loc && e.loc.city === loc.city)) e.loc = loc;
-    if (!place.trim() && e.loc && e.loc.src === "user") delete e.loc;
+    if (!s || place !== first.place) {
+      if (loc && !(e.loc && e.loc.city === loc.city)) e.loc = loc;
+      if (!place.trim() && e.loc && e.loc.src === "user") delete e.loc;
+    }
     if (!s) app.vault.servers.push(e);
     busy = true;
     const saved = saveVault();
