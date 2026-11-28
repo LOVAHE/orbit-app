@@ -4,13 +4,9 @@ import WebKit
 @MainActor
 final class FileSaver {
     var origin: URL?
+    weak var webView: WKWebView?
 
-    private unowned let webView: WKWebView
     private let session = URLSession(configuration: .ephemeral)
-
-    init(webView: WKWebView) {
-        self.webView = webView
-    }
 
     func save(id: String, name: String) {
         guard let origin, !id.isEmpty,
@@ -28,7 +24,7 @@ final class FileSaver {
 
     private func download(_ url: URL, name: String) async throws {
         let cookies = await withCheckedContinuation { continuation in
-            webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { continuation.resume(returning: $0) }
+            WKWebsiteDataStore.default().httpCookieStore.getAllCookies { continuation.resume(returning: $0) }
         }
         guard let cookie = cookies.first(where: { $0.name == "orbit_sid" && $0.domain.hasSuffix(url.host ?? "127.0.0.1") }) else {
             throw CoreError(message: "The file could not be fetched from the Orbit core.")
@@ -45,7 +41,7 @@ final class FileSaver {
         panel.nameFieldStringValue = Self.fileName(name)
         panel.canCreateDirectories = true
         let choice: NSApplication.ModalResponse
-        if let window = webView.window {
+        if let window = webView?.window {
             choice = await panel.beginSheetModal(for: window)
         } else {
             choice = panel.runModal()
@@ -63,7 +59,7 @@ final class FileSaver {
         let alert = NSAlert(error: error)
         alert.messageText = "The file could not be saved."
         alert.informativeText = error.localizedDescription
-        if let window = webView.window {
+        if let window = webView?.window {
             alert.beginSheetModal(for: window, completionHandler: nil)
         } else {
             _ = alert.runModal()

@@ -2,13 +2,12 @@ import UIKit
 import WebKit
 
 final class WebViewController: UIViewController {
-    private(set) var webView: WKWebView!
+    private(set) var webView: WKWebView?
     private var theme = Theme.light
     private var launched = false
     private var entered = false
     private var entryURL: URL?
     private var suspended = false
-    private var blanking = false
     private var backgroundTask = UIBackgroundTaskIdentifier.invalid
     private var graceTimer: DispatchWorkItem?
     private static let backgroundGrace: TimeInterval = 20
@@ -19,50 +18,9 @@ final class WebViewController: UIViewController {
     }
 
     override func loadView() {
-        let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .default()
-        configuration.dataDetectorTypes = []
-        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
-        if let script = Self.shellScript() {
-            configuration.userContentController.addUserScript(
-                WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true)
-            )
-        }
-        configuration.userContentController.add(bridge, name: Bridge.name)
-
-        let webView = WKWebView(frame: .zero, configuration: configuration)
-        webView.navigationDelegate = self
-        webView.uiDelegate = self
-        webView.allowsLinkPreview = false
-        webView.allowsBackForwardNavigationGestures = false
-        webView.isOpaque = false
-        webView.scrollView.contentInsetAdjustmentBehavior = .never
-        webView.scrollView.bounces = false
-        webView.scrollView.alwaysBounceVertical = false
-        webView.scrollView.alwaysBounceHorizontal = false
-        #if DEBUG
-        if #available(iOS 16.4, *) {
-            webView.isInspectable = true
-        }
-        #endif
-
-        let edgePan = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(edgePanned(_:)))
-        edgePan.edges = .left
-        edgePan.delegate = self
-        webView.addGestureRecognizer(edgePan)
-
-        let root = UIView()
-        webView.translatesAutoresizingMaskIntoConstraints = false
-        root.addSubview(webView)
-        NSLayoutConstraint.activate([
-            webView.topAnchor.constraint(equalTo: root.topAnchor),
-            webView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            webView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            webView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-        ])
-        view = root
-        self.webView = webView
+        view = UIView()
         bridge.controller = self
+        makeWebView()
         apply(Theme(UITraitCollection.current.userInterfaceStyle))
     }
 
@@ -83,9 +41,9 @@ final class WebViewController: UIViewController {
         self.theme = theme
         let color = theme.background
         view.backgroundColor = color
-        webView.backgroundColor = color
-        webView.scrollView.backgroundColor = color
-        webView.underPageBackgroundColor = color
+        webView?.backgroundColor = color
+        webView?.scrollView.backgroundColor = color
+        webView?.underPageBackgroundColor = color
         setNeedsStatusBarAppearanceUpdate()
     }
 
@@ -93,8 +51,8 @@ final class WebViewController: UIViewController {
         cancelGrace()
         if suspended {
             suspended = false
-            blanking = false
             endBackgroundTask()
+            makeWebView()
             launch()
             return
         }
@@ -102,7 +60,7 @@ final class WebViewController: UIViewController {
         guard Core.shared.port != nil else { return }
         switch Core.shared.resume() {
         case .success:
-            webView.evaluateJavaScript("window.dispatchEvent(new Event(\"orbit:resume\"))")
+            webView?.evaluateJavaScript("window.dispatchEvent(new Event(\"orbit:resume\"))")
         case .failure:
             restart()
         }
@@ -112,7 +70,6 @@ final class WebViewController: UIViewController {
         guard Core.shared.port != nil, backgroundTask == .invalid else { return }
         backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Orbit") { [weak self] in
             self?.suspendCore()
-            self?.endBackgroundTask()
         }
         guard backgroundTask != .invalid else {
             suspendCore()
@@ -126,7 +83,7 @@ final class WebViewController: UIViewController {
     }
 
     func goBack() {
-        webView.evaluateJavaScript("window.OrbitPage ? window.OrbitPage.back() : false")
+        webView?.evaluateJavaScript("window.OrbitPage ? window.OrbitPage.back() : false")
     }
 
     func isCoreOrigin(_ url: URL) -> Bool {
@@ -140,12 +97,7 @@ final class WebViewController: UIViewController {
     }
 
     func pageDidFinish() {
-        if blanking, webView.url?.scheme == "about" {
-            blanking = false
-            endBackgroundTask()
-            return
-        }
-        guard let url = webView.url, isCoreOrigin(url) else { return }
+        guard let url = webView?.url, isCoreOrigin(url) else { return }
         if url.path.hasPrefix("/app") {
             entered = true
         }
@@ -170,9 +122,9 @@ final class WebViewController: UIViewController {
             return
         }
         if !entered, let entryURL {
-            webView.load(URLRequest(url: entryURL))
+            webView?.load(URLRequest(url: entryURL))
         } else if let url = URL(string: "http://127.0.0.1:\(port)/app/") {
-            webView.load(URLRequest(url: url))
+            webView?.load(URLRequest(url: url))
         }
     }
 
@@ -225,34 +177,92 @@ final class WebViewController: UIViewController {
             guard let url = URL(string: "http://127.0.0.1:\(port)/enter?k=\(token)") else { return }
             entryURL = url
             entered = false
-            webView.load(URLRequest(url: url))
+            (webView ?? makeWebView()).load(URLRequest(url: url))
         case .failure(let error):
             showFailure(error.message)
         }
     }
 
     private func restart() {
+        discardWebView()
+        makeWebView()
         Core.shared.stop()
         launch()
     }
 
     private func suspendCore() {
         cancelGrace()
-        guard !suspended else { return }
-        Core.shared.stop()
-        suspended = true
-        entered = false
-        entryURL = nil
-        blanking = true
+        if !suspended {
+            discardWebView()
+            Core.shared.stop()
+            suspended = true
+            entered = false
+            entryURL = nil
+        }
+        endBackgroundTask()
+    }
+
+    @discardableResult
+    private func makeWebView() -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .default()
+        configuration.dataDetectorTypes = []
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+        if let script = Self.shellScript() {
+            configuration.userContentController.addUserScript(
+                WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+            )
+        }
+        configuration.userContentController.add(bridge, name: Bridge.name)
+
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.allowsLinkPreview = false
+        webView.allowsBackForwardNavigationGestures = false
+        webView.isOpaque = false
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.scrollView.bounces = false
+        webView.scrollView.alwaysBounceVertical = false
+        webView.scrollView.alwaysBounceHorizontal = false
+        #if DEBUG
+        if #available(iOS 16.4, *) {
+            webView.isInspectable = true
+        }
+        #endif
+
+        let edgePan = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(edgePanned(_:)))
+        edgePan.edges = .left
+        edgePan.delegate = self
+        webView.addGestureRecognizer(edgePan)
+
+        let color = theme.background
+        webView.backgroundColor = color
+        webView.scrollView.backgroundColor = color
+        webView.underPageBackgroundColor = color
+
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(webView)
+        NSLayoutConstraint.activate([
+            webView.topAnchor.constraint(equalTo: view.topAnchor),
+            webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+        ])
+        self.webView = webView
+        return webView
+    }
+
+    private func discardWebView() {
+        guard let webView else { return }
+        self.webView = nil
         webView.stopLoading()
-        if let blank = URL(string: "about:blank") {
-            webView.load(URLRequest(url: blank))
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-            guard let self, self.blanking else { return }
-            self.blanking = false
-            self.endBackgroundTask()
-        }
+        webView.navigationDelegate = nil
+        webView.uiDelegate = nil
+        let content = webView.configuration.userContentController
+        content.removeScriptMessageHandler(forName: Bridge.name)
+        content.removeAllUserScripts()
+        webView.removeFromSuperview()
     }
 
     private func cancelGrace() {

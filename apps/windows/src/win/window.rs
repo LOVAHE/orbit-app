@@ -36,6 +36,7 @@ pub struct Shell {
     pub hwnd: HWND,
     token: RefCell<String>,
     relaunch: Box<dyn Fn() -> Result<(u16, String), String>>,
+    parked: Cell<bool>,
     pub policy: RefCell<Policy>,
     pub controller: RefCell<Option<ICoreWebView2Controller>>,
     pub webview: RefCell<Option<ICoreWebView2>>,
@@ -47,6 +48,10 @@ pub struct Shell {
 impl Shell {
     pub fn origin(&self) -> Origin {
         self.policy.borrow().origin().clone()
+    }
+
+    pub fn parked(&self) -> bool {
+        self.parked.get()
     }
 
     pub fn enter_url(&self) -> String {
@@ -170,6 +175,9 @@ impl Shell {
     }
 
     fn resume(&self) {
+        if self.parked.get() {
+            return;
+        }
         if orbit_local::resume().is_ok() {
             self.script(bridge::RESUME);
         } else {
@@ -178,6 +186,22 @@ impl Shell {
     }
 
     fn restart(&self) {
+        let webview = self.webview.borrow().clone();
+        let Some(webview) = webview else {
+            self.relaunch_core();
+            return;
+        };
+        self.parked.set(true);
+        if unsafe { webview.Navigate(w!("about:blank")) }.is_err() {
+            orbit_local::stop();
+            tasks::post(Task::Fatal(
+                "The connection to Orbit's core was lost. Open Orbit again to continue.".into(),
+            ));
+        }
+    }
+
+    fn relaunch_core(&self) {
+        self.parked.set(false);
         orbit_local::stop();
         match (self.relaunch)() {
             Ok((port, token)) => {
@@ -220,6 +244,11 @@ impl Shell {
             }
             Task::SaveFailed(reason) => {
                 dialog::error(Some(self.hwnd), "The file couldn't be saved", &reason)
+            }
+            Task::Relaunch => {
+                if self.parked.get() {
+                    self.relaunch_core();
+                }
             }
             Task::Fatal(reason) => {
                 dialog::error(Some(self.hwnd), "Orbit stopped", &reason);
@@ -323,6 +352,7 @@ pub fn run(
             hwnd,
             token: RefCell::new(token),
             relaunch,
+            parked: Cell::new(false),
             policy: RefCell::new(Policy::new(Origin::local(port))),
             controller: RefCell::new(None),
             webview: RefCell::new(None),

@@ -10,8 +10,9 @@ use webview2_com::{
     take_pwstr, AcceleratorKeyPressedEventHandler,
     AddScriptToExecuteOnDocumentCreatedCompletedHandler, CoreWebView2EnvironmentOptions,
     CreateCoreWebView2ControllerCompletedHandler, CreateCoreWebView2EnvironmentCompletedHandler,
-    ExecuteScriptCompletedHandler, NavigationStartingEventHandler, NewWindowRequestedEventHandler,
-    PermissionRequestedEventHandler, ProcessFailedEventHandler, WebMessageReceivedEventHandler,
+    ExecuteScriptCompletedHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
+    NewWindowRequestedEventHandler, PermissionRequestedEventHandler, ProcessFailedEventHandler,
+    WebMessageReceivedEventHandler,
 };
 use windows::core::{Interface, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{E_POINTER, RECT};
@@ -139,6 +140,9 @@ fn attach(shell: &Rc<Shell>, controller: ICoreWebView2Controller) -> windows::co
             &NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
                 let Some(args) = args else { return Ok(()) };
                 args.SetHandled(true)?;
+                if s.parked() {
+                    return Ok(());
+                }
                 let uri = read(|p| args.Uri(p));
                 let decision = s.policy.borrow().new_window(&uri);
                 if let Navigation::Browser(url) = decision {
@@ -154,7 +158,7 @@ fn attach(shell: &Rc<Shell>, controller: ICoreWebView2Controller) -> windows::co
             &WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
                 let Some(args) = args else { return Ok(()) };
                 let source = read(|p| args.Source(p));
-                if !s.origin().owns(&source) {
+                if s.parked() || !s.origin().owns(&source) {
                     return Ok(());
                 }
                 let json = read(|p| args.WebMessageAsJson(p));
@@ -173,13 +177,29 @@ fn attach(shell: &Rc<Shell>, controller: ICoreWebView2Controller) -> windows::co
                 let uri = read(|p| args.Uri(p));
                 let mut kind = COREWEBVIEW2_PERMISSION_KIND_UNKNOWN_PERMISSION;
                 args.PermissionKind(&mut kind)?;
-                let allow =
-                    kind == COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ && s.origin().owns(&uri);
+                let allow = !s.parked()
+                    && kind == COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ
+                    && s.origin().owns(&uri);
                 args.SetState(if allow {
                     COREWEBVIEW2_PERMISSION_STATE_ALLOW
                 } else {
                     COREWEBVIEW2_PERMISSION_STATE_DENY
                 })
+            })),
+            &mut token,
+        )?;
+
+        let s = shell.clone();
+        webview.add_NavigationCompleted(
+            &NavigationCompletedEventHandler::create(Box::new(move |sender, _| {
+                if !s.parked() {
+                    return Ok(());
+                }
+                let Some(sender) = sender else { return Ok(()) };
+                if read(|p| sender.Source(p)) == "about:blank" {
+                    tasks::post(Task::Relaunch);
+                }
+                Ok(())
             })),
             &mut token,
         )?;
@@ -276,6 +296,12 @@ fn navigation_handler(shell: &Rc<Shell>) -> ICoreWebView2NavigationStartingEvent
         let mut kind = COREWEBVIEW2_NAVIGATION_KIND_NEW_DOCUMENT;
         if let Ok(args3) = args.cast::<ICoreWebView2NavigationStartingEventArgs3>() {
             let _ = args3.NavigationKind(&mut kind);
+        }
+        if s.parked() {
+            if uri != "about:blank" {
+                args.SetCancel(true)?;
+            }
+            return Ok(());
         }
         let decision = s
             .policy

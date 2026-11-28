@@ -25,6 +25,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         super.init(window: window)
         window.delegate = self
         webController.onTheme = { [weak self] theme in self?.apply(theme) }
+        webController.onReplace = { [weak window] webView in window?.contentView = webView }
         apply(.system)
     }
 

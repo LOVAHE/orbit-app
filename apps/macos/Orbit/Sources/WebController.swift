@@ -3,23 +3,55 @@ import WebKit
 
 @MainActor
 final class WebController: NSObject {
-    let webView: OrbitWebView
+    private(set) var webView: OrbitWebView
     var onTheme: ((PageTheme) -> Void)?
+    var onReplace: ((OrbitWebView) -> Void)?
+    var onCrash: (() -> Void)?
 
     private var origin: URL?
-    private lazy var fileSaver = FileSaver(webView: webView)
+    private var theme: PageTheme?
+    private let fileSaver: FileSaver
 
     override init() {
+        webView = Self.makeWebView()
+        fileSaver = FileSaver()
+        super.init()
+        attach(webView)
+    }
+
+    func replaceWebView() {
+        let old = webView
+        old.stopLoading()
+        old.navigationDelegate = nil
+        old.uiDelegate = nil
+        old.onBack = nil
+        old.configuration.userContentController.removeScriptMessageHandler(forName: ShellScript.channel)
+        old.configuration.userContentController.removeAllUserScripts()
+        old.removeFromSuperview()
+        origin = nil
+        fileSaver.origin = nil
+        webView = Self.makeWebView()
+        attach(webView)
+        if let theme {
+            apply(theme)
+        }
+        onReplace?(webView)
+    }
+
+    func reloadPage() {
+        guard let origin else {
+            return
+        }
+        webView.load(URLRequest(url: URL(string: "/app/", relativeTo: origin)!.absoluteURL))
+    }
+
+    private static func makeWebView() -> OrbitWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
         configuration.userContentController.addUserScript(
             WKUserScript(source: ShellScript.source, injectionTime: .atDocumentStart, forMainFrameOnly: true)
         )
-        webView = OrbitWebView(frame: .zero, configuration: configuration)
-        super.init()
-        webView.configuration.userContentController.add(ScriptMessageProxy(target: self), name: ShellScript.channel)
-        webView.navigationDelegate = self
-        webView.uiDelegate = self
+        let webView = OrbitWebView(frame: .zero, configuration: configuration)
         webView.allowsMagnification = false
         webView.allowsBackForwardNavigationGestures = false
         webView.allowsLinkPreview = false
@@ -29,7 +61,15 @@ final class WebController: NSObject {
             webView.isInspectable = true
         }
         #endif
+        return webView
+    }
+
+    private func attach(_ webView: OrbitWebView) {
+        webView.configuration.userContentController.add(ScriptMessageProxy(target: self), name: ShellScript.channel)
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
         webView.onBack = { [weak self] in self?.goBack() }
+        fileSaver.webView = webView
     }
 
     func load(port: Int, token: String) {
@@ -40,6 +80,7 @@ final class WebController: NSObject {
     }
 
     func apply(_ theme: PageTheme) {
+        self.theme = theme
         webView.underPageBackgroundColor = theme.background
     }
 
@@ -137,10 +178,10 @@ extension WebController: WKNavigationDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        guard let origin else {
+        guard webView === self.webView, origin != nil else {
             return
         }
-        webView.load(URLRequest(url: URL(string: "/app/", relativeTo: origin)!.absoluteURL))
+        onCrash?()
     }
 }
 

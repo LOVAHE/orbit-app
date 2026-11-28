@@ -57,11 +57,12 @@ final class Bridge: NSObject, WKScriptMessageHandler {
     private func save(id: String, name: String) {
         guard
             let controller,
+            let webView = controller.webView,
             let port = Core.shared.port,
             id.range(of: "^[A-Za-z0-9_-]{1,128}$", options: .regularExpression) != nil,
             let url = URL(string: "http://127.0.0.1:\(port)/api/local/blob/\(id)")
         else { return }
-        let cookieStore = controller.webView.configuration.websiteDataStore.httpCookieStore
+        let cookieStore = webView.configuration.websiteDataStore.httpCookieStore
         Task {
             let cookies = await cookieStore.allCookies()
             guard let cookie = cookies.first(where: { $0.name == "orbit_sid" && $0.domain == "127.0.0.1" }) else {

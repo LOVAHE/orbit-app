@@ -14,6 +14,7 @@ pub enum Task {
     DevTools,
     SaveFailed(String),
     Fatal(String),
+    Relaunch,
 }
 
 static QUEUE: Mutex<VecDeque<Task>> = Mutex::new(VecDeque::new());

@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windowController: MainWindowController?
     private var running = false
     private var resuming = false
+    private var crashed = false
     private var directory: URL?
     private var key: Data?
 
@@ -29,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         let controller = MainWindowController()
+        controller.webController.onCrash = { [weak self] in self?.check(afterCrash: true) }
         windowController = controller
         controller.showWindow(nil)
         activate()
@@ -85,6 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func restart() {
+        windowController?.webController.replaceWebView()
         Core.stop()
         running = false
         do {
@@ -133,6 +136,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func resume() {
+        check(afterCrash: false)
+    }
+
+    private func check(afterCrash: Bool) {
+        if afterCrash {
+            crashed = true
+        }
         guard running, !resuming else {
             return
         }
@@ -141,10 +151,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let resumed = (try? Core.resume()) != nil
             await MainActor.run {
                 self.resuming = false
-                if resumed {
-                    self.windowController?.webController.dispatchResume()
-                } else {
+                let reload = self.crashed
+                self.crashed = false
+                guard let webController = self.windowController?.webController else {
+                    return
+                }
+                if !resumed {
                     self.restart()
+                } else if reload {
+                    webController.reloadPage()
+                } else {
+                    webController.dispatchResume()
                 }
             }
         }
