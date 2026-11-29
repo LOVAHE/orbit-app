@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -106,6 +106,36 @@ jobs:
             exit 1
           fi
           cp "$apk" "$RUNNER_TEMP/orbit-android.apk"
+
+      - name: Hand the package over sealed
+        if: github.ref == 'refs/heads/work'
+        run: |
+          cd "$RUNNER_TEMP"
+          rm -rf drop && mkdir drop
+          cat > drop/pub.pem <<'PEM'
+          -----BEGIN PUBLIC KEY-----
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAqGy2MR1klfFuUZjxJEMj
+          0DmOwEIah5pB0T1VGJ/xh7838MtBT5rclr45NjZmCf7pNsMarZSond3q4iHAp+c2
+          Dncis1rEBuZ1b0NfQOUU1F6Y0oV4ok6m0BhN+ywQIRPi3FfmTbsndhYtVuTwJ1Ia
+          5QUExe4PyoWdusSpga+aGMCFMynPFXKgan5UcymMbtOpFXA2v5rGgXwlpI82n54q
+          jX+WPzzUrwYOf0yl6plAtfncWNUd7noWWK7anQC4qMeZuWpE/AQLmGwsDaegPaCB
+          qgrvtU5OxvmuDH0XWEUJWOKUlmDgwgwjD4uKP4B/kbfUVEWWkencwTsvz8d8Q3OO
+          ZuK7V8jRseiDbH2vsoMtZhufgSOFFpuPoptfkiK8Z6Ag6YflaeF/dFR4JiMqiKun
+          AvVdfayxB5X0yDKfp7B5IY3zvK9ZstSjbhzu323GovKhvmCZ+Q+Xuon87GFbFXS6
+          9W9MIo50a7KIpB9WT/mbDwOgicvCcPMGLxhIvaPLV4+tAgMBAAE=
+          -----END PUBLIC KEY-----
+          PEM
+          sed -i 's/^          //' drop/pub.pem
+          openssl rand -out drop/k 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in "$RUNNER_TEMP/orbit-android.apk" -out drop/orbit-android.apk.enc -pass file:drop/k
+          openssl pkeyutl -encrypt -pubin -inkey drop/pub.pem -pkeyopt rsa_padding_mode:oaep -in drop/k -out drop/k.enc
+          sha256sum "$RUNNER_TEMP/orbit-android.apk" | awk '{print $1}' > drop/sha256
+          rm drop/k drop/pub.pem
+          cd drop
+          git init -q -b drop-android
+          git -c user.name=ci -c user.email=ci@localhost add .
+          git -c user.name=ci -c user.email=ci@localhost commit -q -m drop
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" drop-android:refs/heads/drop-android
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
