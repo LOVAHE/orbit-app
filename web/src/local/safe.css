@@ -12,10 +12,12 @@
 :root .wrap > .top { padding-top: calc(12px + var(--sat)); }
 :root .wrap { padding-bottom: calc(32px + var(--sab)); }
 :root .twrap { padding-bottom: calc(12px + var(--sab)); }
-:root .gwrap { top: calc(12px + var(--sat)); height: calc(100vh - 80px - var(--sat) - var(--sab)); }
 :root .scrim .panel { max-height: calc(88vh - var(--sat)); }
 :root .tab-text { bottom: calc(12px + var(--sab)); }
 :root #fault { left: calc(12px + var(--sal)); right: calc(12px + var(--sar)); }
+@media (min-width: 701px) {
+  :root .gwrap { top: calc(12px + var(--sat)); height: calc(100vh - 80px - var(--sat) - var(--sab)); }
+}
 @media (max-width: 700px) {
   :root .ovtop { padding-top: var(--sat-m); height: calc(56px + var(--sat-m)); }
   :root .wrap > .top, :root .twrap .top { padding-top: var(--sat-m); }

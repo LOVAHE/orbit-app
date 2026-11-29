@@ -242,7 +242,7 @@ const back = page => page.evaluate(() => window.OrbitPage.back());
   await page.addStyleTag({ content: ':root { --sat: 47px; --sab: 34px; --sal: 0px; --sar: 0px; }' });
   await page.waitForTimeout(500);
   const sa = {};
-  sa.list = await page.evaluate(() => ({ mark: document.querySelector('#ovv .wordmark').getBoundingClientRect().top, tab: document.getElementById('tab').getBoundingClientRect().bottom }));
+  sa.list = await page.evaluate(() => ({ mark: document.querySelector('#ovv .wordmark').getBoundingClientRect().top, tab: document.getElementById('tab').getBoundingClientRect().bottom, globe: Math.round(document.querySelector('.gwrap').getBoundingClientRect().height), card: Math.round(document.querySelector('#left .card, #left section').getBoundingClientRect().top) }));
   await shot(page, 'local-insets-list-390');
   await page.click('#prefs');
   await page.waitForSelector('#p-exp');
@@ -265,7 +265,7 @@ const back = page => page.evaluate(() => window.OrbitPage.back());
   sa.term = await page.evaluate(() => ({ back: document.getElementById('tback').getBoundingClientRect().top, box: document.getElementById('tbox').getBoundingClientRect().bottom, wrap: parseFloat(getComputedStyle(document.getElementById('twrap')).paddingBottom) }));
   await shot(page, 'local-insets-term-390');
   ok('safe areas: top bar, tab bar, sheet, detail header and terminal keep clear of simulated insets',
-    sa.list.mark >= 47 && sa.list.tab <= 844 - 34 && sa.sheet.pad >= 34 + 28 && sa.detail >= 47 && sa.stuck >= 47 && sa.term.back >= 47 && sa.term.box <= 844 - 34 && sa.term.wrap >= 34,
+    sa.list.mark >= 47 && sa.list.tab <= 844 - 34 && sa.list.globe <= 320 && sa.list.card < 620 && sa.sheet.pad >= 34 + 28 && sa.detail >= 47 && sa.stuck >= 47 && sa.term.back >= 47 && sa.term.box <= 844 - 34 && sa.term.wrap >= 34,
     JSON.stringify(sa));
   await page.click('#tback');
   await page.waitForSelector('#files');
