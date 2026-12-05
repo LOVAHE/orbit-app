@@ -27,13 +27,14 @@
   const ix = k => String(list.indexOf(k) + 1).padStart(2, "0");
   const dl = k => 110 + list.indexOf(k) * 15;
   const smart = $derived(x.cap("storage.smart"));
+  const smartOn = $derived(st.devices.some(v => v.smart));
   const docker = $derived(x.cap("containers.docker"));
   const stText = v => (v === "ONLINE" ? t("st.online") : v === "DEGRADED" ? t("st.degraded") : String(v).toLowerCase());
   const sum = (a, k) => a.reduce((s, v) => s + v[k], 0);
   const svcRows = $derived(x.sv ? [...x.sv.failed.map(u => ({ ...u, bad: true })), ...x.sv.top].slice(0, 5) : []);
   const nicHead = $derived(x.nic ? joinDot([x.nic.name, x.nicSpeed, x.nic.nic_model, x.nic.driver]) : "");
   const ct = $derived(`${t("k.conntrack")} ${I.num(x.ct.count)} / ${I.num(x.ct.max)}`);
-  const devMeta = $derived(joinDot([t("ndisks", { n: st.devices.length }), smart ? "SMART" : ""]));
+  const devMeta = $derived(joinDot([t("ndisks", { n: st.devices.length }), smart || smartOn ? "SMART" : ""]));
   const nm = $derived(t("nmounts", { n: x.fs.filter(f => f.network).length }));
   const gpuRows = $derived(!g ? [] : [
     [t("g.usage"), g.util, I.pct(g.util), null],
@@ -67,7 +68,7 @@
 
 <Flip id="cpu" delay={20}>
   {#snippet front()}{@render face(t("v.cpu"), x.hist.cpu, t("load", { v: c.load.map(v => I.num(v || 0, 1)).join(" ") }), t("cores", { n: x.h.cores }), x.status === "ok" ? "" : x.status, I.num(c.total.pct, 1), "%")}{/snippet}
-  {#snippet rear()}{@render rearFace(t("v.cpu"), joinDot([x.cpuModel, `${x.h.cores}C/${x.h.threads}T`, x.ghz]), [[t("k.user"), I.pct(c.total.user)], [t("k.system"), I.pct(c.total.system)], [t("k.iowait"), I.pct(c.total.iowait, 1)], [t("k.steal"), I.pct(c.total.steal, 1)]], "cpu")}{/snippet}
+  {#snippet rear()}{@render rearFace(t("v.cpu"), joinDot([x.cpuModel, `${x.h.cores}C/${x.h.threads}T`, x.ghz, x.cpuW != null ? `${I.num(x.cpuW, 1)} W` : ""]), [[t("k.user"), I.pct(c.total.user)], [t("k.system"), I.pct(c.total.system)], [t("k.iowait"), I.pct(c.total.iowait, 1)], [t("k.steal"), I.pct(c.total.steal, 1)]], "cpu")}{/snippet}
 </Flip>
 <Flip id="mem" delay={45}>
   {#snippet front()}{@render face(t("v.mem"), x.hist.mem, I.size(m.used), t("avail", { v: I.size(m.available_incl_arc) }), "", I.num(x.memP), "%")}{/snippet}
@@ -134,7 +135,7 @@
   {/each}
 {/snippet}
 {#snippet dsRear()}{@render hdr(t("c.snap"), t("c.comp"))}{#each x.datasets.slice(0, 5) as v}<Lrow n={v.name} v={I.size(v.used_by_snapshots || 0)} v2={v.compression} />{/each}{/snippet}
-{#snippet devBody()}{@render hdr(t("c.temp"), t("c.size"))}{#each st.devices.slice(0, 5) as v}<Lrow n={v.name} sub={v.model || ""} v={deg(v.temp, " °C")} v2={I.size(v.size)} />{/each}{/snippet}
+{#snippet devBody()}{@render hdr(t("c.temp"), t("c.size"))}{#each st.devices.slice(0, 5) as v}<Lrow n={v.name} sub={joinDot([x.sleepNote(v.smart), v.smart && v.smart.wear != null ? `${t("c.wear")} ${I.pct(v.smart.wear)}` : "", v.model || ""])} v={deg(v.temp, " °C")} v2={I.size(v.size)} dot={v.smart ? (v.smart.asleep || v.smart.unchecked ? "idle" : v.smart.passed === false ? "down" : "ok") : ""} cls={v.smart && v.smart.passed === false ? "down" : ""} />{/each}{#each x.vols.slice(0, 3) as p (p.id)}<Lrow n={p.name} sub={p.kind} p={p.cap} v={I.pct(p.cap)} dot={p.bad ? "warn" : "ok"} cls={p.cap > 80 || p.bad ? "warn" : ""} />{/each}{/snippet}
 {#snippet devRear()}{@render hdr(t("c.read"), t("c.write"))}{#each st.devices.slice(0, 5) as v}<Lrow n={v.name} sub={`${I.pct(v.busy)} · ${I.num(v.read_iops + v.write_iops)} IOPS`} p={v.busy} v={I.size(v.read_bps, true)} v2={I.size(v.write_bps, true)} cls={v.busy > 90 ? "warn" : ""} />{/each}{/snippet}
 {#snippet fsBody()}{@render hdr(t("c.used"), t("c.free"))}{#each x.fs.slice(0, 5) as f}<Lrow n={f.mount} sub={f.fs_type} p={f.pct} v={I.size(f.used)} v2={I.size(f.free)} cls={f.pct > 85 ? "warn" : ""} />{/each}{/snippet}
 {#snippet fsRear()}{@render hdr("%", t("c.inodes"))}{#each x.fs.slice(0, 5) as f}<Lrow n={f.mount} sub={f.source} v={I.pct(f.pct)} v2={I.pct(f.inodes)} />{/each}{/snippet}
@@ -164,7 +165,7 @@
   {#if x.latency != null && x.hop != null}{@render kv(t("y.latency"), `${x.latency} ms`, "", t("y.relay", { a: x.latency - x.hop, b: x.hop }))}{/if}
   {#if x.fingerprint}{@render kv(t("y.ssh"), `${x.fingerprint.slice(0, 22)}…`)}{/if}
 {/snippet}
-{#snippet accBody()}{#each x.locked as a}<div class="lrow kv"><span class="n">{a.label}</span><span class="v"><span class="tag xs">{a.text}</span></span></div>{/each}{/snippet}
+{#snippet accBody()}{#each [...x.locked, ...x.rooted] as a (a.id)}<div class="lrow kv" data-cap={a.id} data-state={a.state}><span class="n">{a.label}{#if a.note}<i>{a.note}</i>{/if}</span><span class="v"><span class="tag xs" class:accent={a.state === "available"}>{a.state === "available" ? a.via : a.text}</span></span></div>{/each}{/snippet}
 
 {#if have.sen}
   {#if x.fans.length}
@@ -214,7 +215,7 @@
     {#snippet rear()}{@render card("dev", t("s.disks"), devMeta, "", devRear, true, st.devices.length > 5 ? "fs" : null, smart ? smart.text : "")}{/snippet}
   </Flip>
 {:else}
-  <div in:rise={{ delay: dl("dev") }}>{@render card("dev", t("s.disks"), smart ? "SMART" : "", "", devBody, false, null, smart ? smart.text : "")}</div>
+  <div in:rise={{ delay: dl("dev") }}>{@render card("dev", t("s.disks"), smart || smartOn ? "SMART" : "", "", devBody, false, null, smart ? smart.text : "")}</div>
 {/if}
 <Flip id="fs" delay={dl("fs")}>
   {#snippet front()}{@render card("fs", t("s.fs"), nm, "", fsBody, false, "fs")}{/snippet}
@@ -244,6 +245,7 @@
   .kv .v { flex: 1; width: auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; padding: 4px 0; }
   .kv .v small { display: block; font-size: 11px; font-weight: 400; color: var(--ink-3); }
   .kv .tag { white-space: normal; height: auto; min-height: 19px; text-align: left; }
+  .kv .n i { display: block; margin: 2px 0 0; }
   .lk { color: var(--ink-3); margin-left: 6px; }
   :global(#mgrid .lrow.ind .n) { padding-left: 14px; }
   .note { margin: 0; }

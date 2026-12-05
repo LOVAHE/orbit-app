@@ -3,6 +3,8 @@
   import Servers from "./ui/Servers.svelte";
   import Detail from "./ui/Detail.svelte";
   import Term from "./ui/Term.svelte";
+  import TermKit from "./ui/TermKit.svelte";
+  import { kit } from "./lib/termkit.svelte.js";
   import Files from "./ui/Files.svelte";
   import More from "./ui/More.svelte";
   import Globe from "./ui/Globe.svelte";
@@ -260,6 +262,8 @@
           <ToolList server={serverById(last.id)} onopen={kind => { close(); go({ name: "more", id: last.id, kind }); }} onplan={toPlan} />
         {:else if last.kind === "monitor" && Monitor}
           <Monitor server={serverById(last.id)} onplan={toPlan} onrun={(command, title) => { close(); go({ name: "term", id: last.id, command, title, mon: true }); }} />
+        {:else if last.kind === "termkit"}
+          {#if kit.ctl}<TermKit ctl={kit.ctl} />{/if}
         {:else if last.kind === "agents"}
           <Agents server={serverById(last.id)} onrun={(command, title) => { close(); go({ name: "term", id: last.id, command, title }); }} />
         {/if}

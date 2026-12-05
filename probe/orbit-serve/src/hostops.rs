@@ -1,4 +1,4 @@
-use super::{bad, first_frame, live_cmd, run_for, run_on, seal, shq, codec, Api, App, Cmd, Shared, VIEW_MAX};
+use super::{bad, first_frame, live_cmd, run_for, run_on, seal, shq, Api, App, Cmd, Shared, VIEW_MAX};
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::Json;
@@ -272,7 +272,7 @@ fn entry_cfg(app: &App, headers: &HeaderMap, id: &str, sealed: Option<&SealedEnt
     let (sid, user_id) = app.require(headers)?;
     let sealed = sealed.ok_or(bad("bad_seal"))?;
     let e: Entry = (|| {
-        let plain = app.box_key.open(seal::ACT, &codec::unb64(&sealed.epk)?, &codec::unb64(&sealed.iv)?, &codec::unb64(&sealed.ct)?, user_id.as_bytes())?;
+        let plain = app.box_key.open_sealed(seal::ACT, sealed.v, &sealed.epk, sealed.kct.as_deref(), &sealed.iv, &sealed.ct, user_id.as_bytes())?;
         serde_json::from_slice(&plain).ok()
     })()
     .ok_or(bad("bad_seal"))?;

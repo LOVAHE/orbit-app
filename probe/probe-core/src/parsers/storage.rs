@@ -212,6 +212,7 @@ pub fn compute_block_devs(
             write_iops,
             busy,
             temp,
+            smart: None,
         });
     }
     out

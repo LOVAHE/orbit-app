@@ -18,6 +18,7 @@
   const sum = (a, k) => a.reduce((s, v) => s + v[k], 0);
   const stText = v => (v === "ONLINE" ? t("st.online") : v === "DEGRADED" ? t("st.degraded") : String(v).toLowerCase());
   const smart = $derived(x.cap("storage.smart"));
+  const smartOn = $derived(x.st.devices.some(v => v.smart));
   const docker = $derived(x.cap("containers.docker"));
   const ks = $derived(kubeSummary(kube));
   const figs = $derived([
@@ -112,12 +113,12 @@
   </Cell>
 {/if}
 
-<Cell id="dev" span={lay.span.dev} n={lay.ix.dev} title={t("s.disks")} meta={smart ? "SMART" : ""} tag={smart ? smart.text : ""}>
+<Cell id="dev" span={lay.span.dev} n={lay.ix.dev} title={t("s.disks")} meta={smart || smartOn ? "SMART" : ""} tag={smart ? smart.text : ""}>
   <table class="dt">
-    <thead><tr><th class="w-s">{t("c.device")}</th><th>{t("c.model")}</th><th class="w-s r">{t("c.size")}</th><th class="w-st r">{t("c.temp")}</th><th class="w-bar">{t("c.busy")}</th><th class="w-st r"></th><th class="w-dev r">{t("c.read")}</th><th class="w-dev r">{t("c.write")}</th><th class="w-n r">IOPS</th></tr></thead>
+    <thead><tr><th class="w-s">{t("c.device")}</th><th>{t("c.model")}</th><th class="w-s r">{t("c.size")}</th><th class="w-st r">{t("c.temp")}</th>{#if smartOn}<th class="w-st r">{t("c.wear")}</th>{/if}<th class="w-bar">{t("c.busy")}</th><th class="w-st r"></th><th class="w-dev r">{t("c.read")}</th><th class="w-dev r">{t("c.write")}</th><th class="w-n r">IOPS</th></tr></thead>
     <tbody>
       {#each x.st.devices as v}
-        <tr><td>{v.name}</td><td class="dim">{v.model || ""}</td><td class="r">{I.size(v.size)}</td><td class="r">{deg(v.temp)}</td><td><Segm v={v.busy} cls={v.busy> 90 ? "warn" : ""} /></td><td class="r dim">{I.pct(v.busy)}</td><td class="r">{I.size(v.read_bps, true)}</td><td class="r">{I.size(v.write_bps, true)}</td><td class="r dim">{I.num(v.read_iops + v.write_iops)}</td></tr>
+        <tr data-dev={v.name} data-smart={v.smart ? (v.smart.asleep ? "asleep" : v.smart.unchecked ? "nocheck" : v.smart.passed === false ? "bad" : "ok") : null}><td>{v.name}</td><td class="dim an">{#if v.smart}<i class="dot {v.smart.asleep || v.smart.unchecked ? 'idle' : v.smart.passed === false ? 'down' : 'ok'}"></i>{/if}{v.model || ""}{#if v.smart && (v.smart.asleep || v.smart.unchecked)}<i class="sl">{x.sleepNote(v.smart)}</i>{/if}</td><td class="r">{I.size(v.size)}</td><td class="r">{deg(v.temp)}</td>{#if smartOn}<td class="r" class:bad={v.smart && v.smart.wear >= 90}>{v.smart && v.smart.wear != null ? I.pct(v.smart.wear) : "—"}</td>{/if}<td><Segm v={v.busy} cls={v.busy> 90 ? "warn" : ""} /></td><td class="r dim">{I.pct(v.busy)}</td><td class="r">{I.size(v.read_bps, true)}</td><td class="r">{I.size(v.write_bps, true)}</td><td class="r dim">{I.num(v.read_iops + v.write_iops)}</td></tr>
       {/each}
     </tbody>
   </table>
@@ -173,7 +174,7 @@
 
 <Cell id="acc" span={lay.span.acc} n={lay.ix.acc} title={t("s.acc")} meta={t("acc.n", { a: x.caps.filter(a => a.state === "available").length, b: x.caps.length })}>
   <table class="dt">
-    <tbody>{#each x.locked as a}<tr><td>{a.label}</td><td class="r" style="width:190px"><span class="tag xs">{a.text}</span></td></tr>{/each}</tbody>
+    <tbody>{#each [...x.locked, ...x.rooted] as a (a.id)}<tr data-cap={a.id} data-state={a.state}><td class="an">{a.label}{#if a.note}<i>{a.note}</i>{/if}</td><td class="r" style="width:190px"><span class="tag xs" class:accent={a.state === "available"}>{a.state === "available" ? a.via : a.text}</span></td></tr>{/each}</tbody>
   </table>
 </Cell>
 
@@ -184,4 +185,6 @@
   .warnt { color: var(--warn); }
   .kvt td:first-child { width: 128px; }
   .kf { margin-bottom: 8px; }
+  .an i:not(.dot) { font-style: normal; color: var(--ink-3); font-size: var(--text-label); margin-left: 6px; }
+  .an i.sl { display: block; margin-left: 0; overflow: hidden; text-overflow: ellipsis; }
 </style>

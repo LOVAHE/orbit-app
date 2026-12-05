@@ -15,7 +15,7 @@ export const app = $state({
 });
 
 export const data = new Map();
-export const keys = { vault: null, cache: null, userId: null, boxKey: null, gen: 0 };
+export const keys = { vault: null, cache: null, userId: null, boxKey: null, boxPq: null, gen: 0 };
 function tabId() {
   let id = null;
   try {

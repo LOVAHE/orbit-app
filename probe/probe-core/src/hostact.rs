@@ -31,7 +31,11 @@ pub struct FwReq {
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct SealedEntry {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub v: Option<u64>,
     pub epk: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kct: Option<String>,
     pub iv: String,
     pub ct: String,
 }

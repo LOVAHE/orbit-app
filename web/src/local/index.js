@@ -22,4 +22,5 @@ export const serverRemoving = async () => {};
 export const leftTerminal = () => {};
 export const toolsOpened = () => {};
 export const alertsOpened = () => {};
+export const storedHistory = () => null;
 export const testHooks = {};

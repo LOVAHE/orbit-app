@@ -166,12 +166,14 @@ async fn alive(State(core): State<Shared>, AxPath(challenge): AxPath<String>) ->
 
 async fn me(State(core): State<Shared>) -> Json<Value> {
     let vault = core.vault.lock().await.clone();
+    let (box_key, box_pq) = core.serve.box_key.published();
     Json(json!({
         "local": true,
         "signedIn": true,
         "registered": true,
         "userId": USER,
-        "boxKey": codec::b64(&core.serve.box_key.public()),
+        "boxKey": codec::b64(&box_key),
+        "boxPq": codec::b64(&box_pq),
         "seed": core.seed,
         "vault": { "blob": vault.blob, "gen": vault.gen },
         "version": core.version,

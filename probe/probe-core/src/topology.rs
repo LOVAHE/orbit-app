@@ -77,7 +77,7 @@ fn clean(s: &str) -> Option<String> {
     }
 }
 
-fn jstr(v: &Value, k: &str) -> Option<String> {
+pub(crate) fn jstr(v: &Value, k: &str) -> Option<String> {
     match v.get(k)? {
         Value::String(s) => clean(s),
         Value::Number(n) => Some(n.to_string()),
@@ -86,7 +86,7 @@ fn jstr(v: &Value, k: &str) -> Option<String> {
     }
 }
 
-fn ju64(v: &Value, k: &str) -> u64 {
+pub(crate) fn ju64(v: &Value, k: &str) -> u64 {
     match v.get(k) {
         Some(Value::Number(n)) => n.as_u64().or_else(|| n.as_f64().map(|f| f.max(0.0) as u64)).unwrap_or(0),
         Some(Value::String(s)) => s.trim().parse().unwrap_or(0),
@@ -341,7 +341,7 @@ fn parse_links(text: &str, tree: &mut BlockTree) {
     }
 }
 
-fn report<'a>(v: &'a Value, key: &str) -> Vec<&'a Value> {
+pub(crate) fn report<'a>(v: &'a Value, key: &str) -> Vec<&'a Value> {
     v.get("report")
         .and_then(|r| r.as_array())
         .map(|r| r.iter().filter_map(|x| x.get(key).and_then(|a| a.as_array())).flatten().collect())

@@ -21,6 +21,7 @@ pub mod model;
 pub mod parsers;
 pub mod safety;
 pub mod topology;
+pub mod rootread;
 pub mod viewact;
 pub mod pkgrun;
 pub mod calendar;
@@ -62,6 +63,7 @@ pub const ONDEMAND_FIREWALL_SCRIPT: &str = include_str!("../../scripts/ondemand/
 pub const ONDEMAND_TOPOLOGY_SCRIPT: &str = include_str!("../../scripts/ondemand/topology.sh");
 pub const ONDEMAND_ACTHOST_SCRIPT: &str = include_str!("../../scripts/ondemand/acthost.sh");
 pub const ONDEMAND_CONFIGS_SCRIPT: &str = include_str!("../../scripts/ondemand/configs.sh");
+pub const ONDEMAND_HISTORY_SCRIPT: &str = include_str!("../../scripts/ondemand/history.sh");
 pub use parsers::agents::{parse_agents, AgentInfo, AgentsReport};
 pub use parsers::containers::{parse_containers, ContainerDetail, ContainersReport};
 pub use parsers::kube::{parse_kube, KubeReport};

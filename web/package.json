@@ -9,6 +9,7 @@
     "dev": "vite"
   },
   "devDependencies": {
+    "@noble/post-quantum": "0.7.1",
     "@sveltejs/vite-plugin-svelte": "^6.0.0",
     "d3-drag": "^3.0.1",
     "d3-geo": "^3.1.2",

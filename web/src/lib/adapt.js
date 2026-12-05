@@ -54,13 +54,26 @@ export function adapt(s) {
   const usable = f => f.cls !== "loopback" && f.addrs.length;
   const upShown = shown.filter(f => usable(f) && f.state === "up");
   const top = (d.procs.top || []).map(p => ({ ...p, cpu: p.cpu_pct, mem: p.mem_pct, time_s: p.elapsed_s }));
+  const rr = d.rootread || null;
+  const rrNote = id => {
+    const it = rr && rr.items[id];
+    if (!it) return "";
+    const why = { ok: t("rr.every", { n: Math.max(1, Math.round(rr.every_s / 60)) }), asleep: t("rr.asleep"), nosmart: t("rr.nosmart"), nocheck: t("rr.nocheck"), password: t("rr.pw"), nosudo: t("rr.nosudo"), timeout: t("rr.timeout"), failed: t("rr.failed") };
+    return why[it.code] || it.msg || "";
+  };
   const caps = Object.entries(d.availability).map(([id, a]) => {
     const obj = a.state && typeof a.state === "object";
     const state = obj ? Object.keys(a.state)[0] : a.state;
     const group = obj ? a.state[state] : null;
-    const text = state === "needs_root" ? t("a.root") : state === "needs_group" ? t("a.group", { g: group }) : t("a.absent");
-    return { id, state, text, label: CAP_KEY[id] ? t(CAP_KEY[id]) : CAP_LABEL[id] || id, cmd: a.fix };
+    const text = state === "needs_root" ? t("a.root") : state === "needs_sudo" ? t("a.sudo") : state === "needs_group" ? t("a.group", { g: group }) : t("a.absent");
+    return { id, state, text, label: CAP_KEY[id] ? t(CAP_KEY[id]) : CAP_LABEL[id] || id, cmd: a.fix, note: rrNote(id), via: rr && rr.items[id] && ["ok", "asleep", "nosmart", "nocheck"].includes(rr.items[id].code) ? rr.via : "" };
   });
+  const sleepNote = sm => (sm && (sm.asleep || sm.unchecked) ? joinDot([t(sm.asleep ? "sm.sleep" : "sm.nocheck"), sm.read_at ? t("y.ago", { v: I.dur(Math.max(60, Date.now() / 1000 - sm.read_at)) }) : ""]) : "");
+  const cpuW = (d.sensors.power || []).filter(p => /^package/.test(p.label)).reduce((a, p) => (a == null ? 0 : a) + p.watts, null);
+  const vols = [
+    ...((st.lvm && st.lvm.vgs) || []).map(v => ({ id: "lvm:" + v.name, name: v.name, kind: "LVM", cap: pctOf(v.size - v.free, v.size), bad: false })),
+    ...(st.btrfs || []).map(b => ({ id: "btrfs:" + b.mount, name: b.mount, kind: "Btrfs", cap: pctOf(b.used, b.size), bad: b.errors > 0 })),
+  ];
   const cap = id => caps.find(a => a.id === id && a.state !== "available") || null;
   const models = Object.entries(st.devices.reduce((o, v) => ((o[v.model] = (o[v.model] || 0) + 1), o), {})).filter(([k]) => k && k !== "null").map(([k, n]) => `${n}× ${k}`).join(" · ");
   const ctn = d.containers || [];
@@ -126,7 +139,11 @@ export function adapt(s) {
     byMem: [...top].sort((a, b) => b.rss - a.rss),
     caps,
     cap,
-    locked: caps.filter(a => a.state === "needs_group" || a.state === "needs_root"),
+    locked: caps.filter(a => a.state === "needs_group" || a.state === "needs_root" || a.state === "needs_sudo"),
+    rooted: caps.filter(a => a.state === "available" && a.via),
+    cpuW,
+    vols,
+    sleepNote,
     ctn: [...ctn].sort((a, b) => (a.state === "running") - (b.state === "running")).reverse(),
     ctnUp: ctn.filter(k => k.state === "running").length,
     user: sy.users && sy.users[0],

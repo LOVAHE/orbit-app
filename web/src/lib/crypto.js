@@ -1,5 +1,6 @@
 import { api, b64u, dec, enc, unb64u } from "./util.js";
 import { app, keys } from "./store.svelte.js";
+import { sealTo } from "./seal.js";
 
 export async function prfSalt() {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", enc("orbit vault key v1")));
@@ -25,25 +26,13 @@ export const sealsFor = more => Object.assign(PURPOSE, more);
 
 export async function seal(obj, purpose = PURPOSE["/connect"]) {
   if (!Object.values(PURPOSE).includes(purpose)) throw new Error("bad_seal_purpose");
-  const gw = unb64u(keys.boxKey);
-  const pub = await crypto.subtle.importKey("raw", gw, { name: "ECDH", namedCurve: "P-256" }, false, []);
-  const eph = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
-  const epk = new Uint8Array(await crypto.subtle.exportKey("raw", eph.publicKey));
-  const bits = await crypto.subtle.deriveBits({ name: "ECDH", public: pub }, eph.privateKey, 256);
-  const salt = new Uint8Array(epk.length + gw.length);
-  salt.set(epk);
-  salt.set(gw, epk.length);
-  const base = await crypto.subtle.importKey("raw", bits, "HKDF", false, ["deriveKey"]);
-  const key = await crypto.subtle.deriveKey(
-    { name: "HKDF", hash: "SHA-256", salt, info: enc(purpose) },
-    base,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt"],
-  );
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc(keys.userId) }, key, enc(JSON.stringify(obj)));
-  return { epk: b64u(epk), iv: b64u(iv), ct: b64u(ct) };
+  return sealTo(keys.boxKey, keys.boxPq, keys.userId, purpose, obj);
+}
+
+async function freshBox() {
+  const m = await api("/me");
+  keys.boxKey = m.boxKey;
+  keys.boxPq = m.boxPq;
 }
 
 export async function sealedPost(path, obj) {
@@ -53,7 +42,7 @@ export async function sealedPost(path, obj) {
     return await api(path, await seal(obj, purpose));
   } catch (e) {
     if (e.message !== "bad_seal") throw e;
-    keys.boxKey = (await api("/me")).boxKey;
+    await freshBox();
     return api(path, await seal(obj, purpose));
   }
 }
@@ -67,7 +56,7 @@ export async function sealedAct(s, path, body) {
     return await send();
   } catch (e) {
     if (e.message !== "bad_seal") throw e;
-    keys.boxKey = (await api("/me")).boxKey;
+    await freshBox();
     return send();
   }
 }

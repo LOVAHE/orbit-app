@@ -2,7 +2,7 @@ use probe_core::frame::{parse_frames, FrameStream, RawFrame};
 use probe_core::safety::clamp_interval_ms;
 use probe_core::{DETECT_SCRIPT, SAMPLE_SCRIPT};
 use russh::client::{self, Config, Handle, Handler, KeyboardInteractiveAuthResponse};
-use russh::keys::{HashAlg, PrivateKeyWithHashAlg, PublicKey};
+use russh::keys::{HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
 use russh::client::AuthResult;
 use russh::{ChannelMsg, MethodKind};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -113,6 +113,7 @@ struct ClientHandler {
     seen_fingerprint: Arc<Mutex<Option<String>>>,
     mismatch: Arc<Mutex<Option<(String, String)>>>,
     matched: Arc<AtomicBool>,
+    kex: Arc<Mutex<String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -139,8 +140,11 @@ impl Handler for ClientHandler {
 
     async fn check_server_key(
         &mut self,
-        server_public_key: &PublicKey,
+        server_public_key: &PublicKeyOrCertificate,
     ) -> Result<bool, Self::Error> {
+        let PublicKeyOrCertificate::PublicKey { key: server_public_key, .. } = server_public_key else {
+            return Ok(false);
+        };
         let fp = server_public_key.fingerprint(HashAlg::Sha256).to_string();
         if let Ok(mut guard) = self.seen_fingerprint.lock() {
             *guard = Some(fp.clone());
@@ -175,6 +179,13 @@ impl Handler for ClientHandler {
             }
         }
     }
+
+    async fn kex_done(&mut self, _: Option<&[u8]>, names: &russh::Names, _: &mut client::Session) -> Result<(), Self::Error> {
+        if let Ok(mut k) = self.kex.lock() {
+            *k = names.kex.as_ref().to_string();
+        }
+        Ok(())
+    }
 }
 
 const MAX_LINE_BYTES: usize = 1024 * 1024;
@@ -185,6 +196,7 @@ pub struct SshSession {
     handle: Handle<ClientHandler>,
     pub fingerprint: String,
     pub latency_ms: u64,
+    pub kex: String,
 }
 
 impl SshSession {
@@ -213,8 +225,9 @@ impl SshSession {
 
         let mut ssh_cfg = Config::default();
         ssh_cfg.keepalive_interval = Some(Duration::from_secs(cfg.keepalive_secs.max(5)));
-        ssh_cfg.keepalive_max = 3;
+        ssh_cfg.keepalive_max = 4;
         ssh_cfg.preferred.kex = std::borrow::Cow::Owned(vec![
+            russh::kex::MLKEM768X25519_SHA256,
             russh::kex::CURVE25519,
             russh::kex::CURVE25519_PRE_RFC_8731,
             russh::kex::DH_GEX_SHA256,
@@ -229,15 +242,25 @@ impl SshSession {
             russh::kex::EXTENSION_SUPPORT_AS_CLIENT,
             russh::kex::EXTENSION_OPENSSH_STRICT_KEX_AS_CLIENT,
         ]);
+        ssh_cfg.preferred.mac = std::borrow::Cow::Owned(vec![
+            russh::mac::HMAC_SHA512_ETM,
+            russh::mac::HMAC_SHA256_ETM,
+            russh::mac::HMAC_SHA512,
+            russh::mac::HMAC_SHA256,
+            russh::mac::HMAC_SHA1_ETM,
+            russh::mac::HMAC_SHA1,
+        ]);
         let ssh_cfg = Arc::new(ssh_cfg);
 
         let seen = Arc::new(Mutex::new(None));
         let mismatch = Arc::new(Mutex::new(None));
+        let kex = Arc::new(Mutex::new(String::new()));
         let handler = ClientHandler {
             policy: cfg.host_key_policy.clone(),
             seen_fingerprint: seen.clone(),
             mismatch: mismatch.clone(),
             matched,
+            kex: kex.clone(),
         };
 
         let t0 = Instant::now();
@@ -333,10 +356,12 @@ impl SshSession {
         }
 
         let fingerprint = seen.lock().unwrap().clone().unwrap_or_default();
+        let kex = kex.lock().unwrap().clone();
         Ok(Self {
             handle,
             fingerprint,
             latency_ms,
+            kex,
         })
     }
 

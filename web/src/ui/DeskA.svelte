@@ -39,7 +39,7 @@
   </table>
 {/snippet}
 
-<Cell id="cpu" span={lay.span.cpu} n={lay.ix.cpu} title={t("s.cpu")} meta={joinDot([t("cores", { n: x.h.cores }), x.ghz])} rearTitle={x.cpuModel} rearMeta={`${x.h.cores}C/${x.h.threads}T`} onmore={() => onmore("cpu")}>
+<Cell id="cpu" span={lay.span.cpu} n={lay.ix.cpu} title={t("s.cpu")} meta={joinDot([t("cores", { n: x.h.cores }), x.ghz, x.cpuW != null ? `${I.num(x.cpuW, 1)} W` : ""])} rearTitle={x.cpuModel} rearMeta={`${x.h.cores}C/${x.h.threads}T`} onmore={() => onmore("cpu")}>
   <Hist vals={x.hist.cpu} />
   <div class="vrow"><div class="dnum"><span id="cpu-n">{I.num(c.total.pct, 1)}</span><em>%</em></div></div>
   <div class="cores">{#each c.cores as k}<i class:hot={k.pct>= 97} style="height:{Math.max(6, k.pct)}%"></i>{/each}</div>
@@ -92,6 +92,9 @@
     {#each x.pools as p}
       <span><i class="dot {p.health === 'ONLINE' ? 'ok' : 'warn'}" style="width:6px;height:6px;margin-right:6px;vertical-align:1px"></i>{p.name}</span><Segm v={p.cap} cls={p.cap> 80 ? "warn" : ""} /><span>{I.pct(p.cap)}</span>
     {/each}
+    {#each x.vols as p (p.id)}
+      <span data-vol={p.id}><i class="dot {p.bad ? 'warn' : 'ok'}" style="width:6px;height:6px;margin-right:6px;vertical-align:1px"></i>{p.name}<em class="vk">{p.kind}</em></span><Segm v={p.cap} cls={p.cap> 80 ? "warn" : ""} /><span>{I.pct(p.cap)}</span>
+    {/each}
   </div>
   <Kv pairs={[[t("k.read"), I.size(x.ioR, true)], [t("k.write"), I.size(x.ioW, true)], [t("k.mounts"), st.summary.network_mounts]]} />
   {#snippet rear()}
@@ -126,3 +129,7 @@
     {#snippet rear()}{@render procTable(x.byMem.slice(0, 8))}{/snippet}
   </Cell>
 {/if}
+
+<style>
+  .vk { font-style: normal; color: var(--ink-3); margin-left: 6px; }
+</style>

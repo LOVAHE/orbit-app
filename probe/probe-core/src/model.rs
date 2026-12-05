@@ -34,6 +34,7 @@ pub enum AvailabilityState {
     Available,
     NeedsGroup(String),
     NeedsRoot,
+    NeedsSudo,
     Absent,
     Unsupported,
 }
@@ -271,6 +272,64 @@ pub struct BlockDev {
     pub write_iops: f64,
     pub busy: f64,
     pub temp: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smart: Option<SmartInfo>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct SmartInfo {
+    pub passed: Option<bool>,
+    pub temp: Option<f64>,
+    pub wear: Option<f64>,
+    pub hours: Option<u64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub asleep: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_at: Option<f64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unchecked: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct LvmVg {
+    pub name: String,
+    pub size: u64,
+    pub free: u64,
+    pub pvs: u32,
+    pub lvs: u32,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct LvmLv {
+    pub name: String,
+    pub vg: String,
+    pub size: u64,
+    pub attr: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct LvmPv {
+    pub name: String,
+    pub vg: String,
+    pub size: u64,
+    pub free: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct LvmInfo {
+    pub vgs: Vec<LvmVg>,
+    pub lvs: Vec<LvmLv>,
+    pub pvs: Vec<LvmPv>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct BtrfsFs {
+    pub mount: String,
+    pub size: u64,
+    pub used: u64,
+    pub free: u64,
+    pub errors: u64,
+    pub devices: u32,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -378,6 +437,10 @@ pub struct StorageMetrics {
     pub devices: Vec<BlockDev>,
     pub raid: Vec<RaidArray>,
     pub zfs: Option<ZfsMetrics>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lvm: Option<LvmInfo>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub btrfs: Vec<BtrfsFs>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -614,4 +677,20 @@ pub struct Snapshot {
     pub services: Option<ServicesMetrics>,
     pub system: SystemMetrics,
     pub availability: BTreeMap<String, Availability>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rootread: Option<RootReadInfo>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RootReadItem {
+    pub code: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub msg: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RootReadInfo {
+    pub every_s: u64,
+    pub via: String,
+    pub items: BTreeMap<String, RootReadItem>,
 }

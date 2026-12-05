@@ -130,6 +130,14 @@ const back = page => page.evaluate(() => window.OrbitPage.back());
   await page.waitForTimeout(2500);
   ok('detail: live figures and no hosted control', (await hostedLeft(page)).length === 0 && (await hostedWords(page)).length === 0 && (await page.evaluate(() => !/undefined|NaN|\[object/.test(document.getElementById('dvv').innerText))), JSON.stringify(await hostedLeft(page)));
   await shot(page, 'local-detail-390');
+  const histFrom = asked.length;
+  await page.click('#range [data-r="1440"]');
+  await page.waitForTimeout(800);
+  await page.click('#range [data-r="60"]');
+  await page.waitForTimeout(800);
+  const histBars = await page.evaluate(() => document.querySelectorAll('.hist').length > 0 && !!__orbit.data.get(__orbit.app.view.id) && !__orbit.data.get(__orbit.app.view.id).far);
+  await page.click('#range [data-r="0"]');
+  ok('the 1 h and 24 h ranges ask for no stored history', histBars && asked.slice(histFrom).every(u => !/\/monitor\//.test(u)), JSON.stringify(asked.slice(histFrom).filter(u => /monitor/.test(u))));
 
   await page.click('#tools');
   await page.waitForSelector('#tlist [data-kind="ports"]');

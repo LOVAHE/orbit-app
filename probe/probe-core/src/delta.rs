@@ -443,6 +443,8 @@ impl ProbeEngine {
             devices,
             raid: self.cached_raid.clone(),
             zfs: self.cached_zfs.clone(),
+            lvm: None,
+            btrfs: Vec::new(),
         };
 
         if let Some(txt) = frame.sections.get("net.inv") {
@@ -604,6 +606,7 @@ impl ProbeEngine {
             services: self.cached_services.clone(),
             system,
             availability: avail,
+            rootread: None,
         };
         self.last = snap.clone();
         snap

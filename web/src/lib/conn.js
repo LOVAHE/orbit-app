@@ -5,7 +5,7 @@ import { locate, needsLocate } from "./place.js";
 import { api, clamp, pctOf } from "./util.js";
 import { applyPatch } from "./patch.js";
 import { relook, watchedOf } from "./watched.js";
-import { serverChanged } from "#mode";
+import { serverChanged, storedHistory } from "#mode";
 
 const RETRY = [2000, 5000, 15000, 30000];
 const FATAL = ["key_refused", "wrong_password", "password_off", "needs_code", "host_key_changed", "bad_key"];
@@ -42,13 +42,35 @@ function bucket(D, d) {
   if (d.storage.summary.total) b.dsk = pctOf(d.storage.summary.used, d.storage.summary.total);
 }
 
+const FAR_EVERY = 300000;
+const num = v => typeof v === "number" && Number.isFinite(v);
+
+export function fillHistory(s) {
+  const D = data.get(s.id);
+  if (!D || (D.farAt && Date.now() - D.farAt < FAR_EVERY)) return;
+  const ask = storedHistory(s);
+  if (!ask) return;
+  D.farAt = Date.now();
+  ask
+    .then(list => {
+      if (data.get(s.id) !== D || !Array.isArray(list)) return;
+      D.far = list.filter(b => b && Number.isInteger(b.t) && ["cpu", "mem", "rx", "dsk"].every(k => num(b[k]))).slice(-1440);
+      liveOf(s.id).tick++;
+    })
+    .catch(() => {});
+}
+
+export const FAR_TICK = FAR_EVERY + 1000;
+
 export function series(id, key, minutes) {
   const D = data.get(id);
   const now = Math.floor(Date.now() / 60000) + 1;
   const slot = minutes / 40;
   const sum = new Array(40).fill(0);
   const cnt = new Array(40).fill(0);
-  for (const b of D ? D.hist : []) {
+  const own = D ? D.hist : [];
+  const mine = new Set(own.map(b => b.t));
+  for (const b of D && D.far ? [...D.far.filter(b => !mine.has(b.t)), ...own] : own) {
     const i = Math.floor((b.t - (now - minutes)) / slot);
     if (i >= 0 && i < 40) {
       sum[i] += b[key];

@@ -12,6 +12,7 @@ pub mod follow;
 pub mod hostops;
 pub mod journal;
 pub mod pkgrun;
+pub mod roots;
 pub mod seal;
 pub mod seen;
 pub mod topology;
@@ -34,13 +35,14 @@ use axum::{
 };
 use probe_core::detect::parse_where;
 use probe_core::model::ProcEntry;
+use probe_core::rootread::{self, Outcome, RootRead};
 use probe_core::parsers::system::{parse_proc_fallback, parse_proc_fallback_top, parse_ps};
 use probe_core::actions::{build_steps, shown};
 use probe_core::edit::{shown_steps, steps_args, STEPS_SCRIPT};
 use probe_core::files::{parse_listing, KINDS as FILE_KINDS};
-use probe_core::parsers::tools::{parse_jobs, parse_ports, parse_security};
+use probe_core::parsers::tools::{parse_history, parse_jobs, parse_ports, parse_security};
 use probe_core::safety::{strip_ansi, validate_id};
-use probe_core::{ONDEMAND_CRON_SCRIPT, ONDEMAND_SECURITY_SCRIPT, ONDEMAND_SOCKETS_SCRIPT};
+use probe_core::{ONDEMAND_CRON_SCRIPT, ONDEMAND_HISTORY_SCRIPT, ONDEMAND_SECURITY_SCRIPT, ONDEMAND_SOCKETS_SCRIPT};
 use probe_core::safety::shq;
 use probe_core::{parse_containers, parse_frames_limit, parse_kube, RawFrame, ONDEMAND_CONTAINERS_SCRIPT, ONDEMAND_K8S_SCRIPT};
 use probe_core::{parse_detect, parse_frames, Capabilities, ProbeEngine, ONDEMAND_PROCS_SCRIPT, ONDEMAND_WHERE_SCRIPT};
@@ -89,13 +91,14 @@ pub struct App {
     pub box_key: seal::BoxKey,
     pub versions: versions::Store,
     pub host: Arc<dyn Host>,
+    pub roots: Mutex<roots::RootTable>,
 }
 
 pub type Shared = Arc<App>;
 
 impl App {
     pub fn new(host: Arc<dyn Host>, versions: versions::Store) -> App {
-        App { live: Mutex::new(HashMap::new()), box_key: seal::BoxKey::generate(), versions, host }
+        App { live: Mutex::new(HashMap::new()), box_key: seal::BoxKey::generate(), versions, host, roots: Mutex::new(roots::RootTable::default()) }
     }
 
     pub fn require(&self, headers: &HeaderMap) -> Api<(String, String)> {
@@ -268,9 +271,17 @@ struct ConnectReq {
 
 #[derive(Deserialize)]
 pub struct Sealed {
+    pub v: Option<u64>,
     pub epk: String,
+    pub kct: Option<String>,
     pub iv: String,
     pub ct: String,
+}
+
+impl Sealed {
+    pub fn open(&self, key: &seal::BoxKey, info: &[u8], aad: &[u8]) -> Option<Vec<u8>> {
+        key.open_sealed(info, self.v, &self.epk, self.kct.as_deref(), &self.iv, &self.ct, aad)
+    }
 }
 
 pub fn ssh_error(e: &SshError) -> &'static str {
@@ -290,7 +301,7 @@ pub async fn connect(State(app): State<Shared>, headers: HeaderMap, Json(sealed)
     app.check_post_origin(&headers)?;
     let (sid, user_id) = app.require(&headers)?;
     let req: ConnectReq = (|| {
-        let plain = app.box_key.open(seal::CONNECT, &codec::unb64(&sealed.epk)?, &codec::unb64(&sealed.iv)?, &codec::unb64(&sealed.ct)?, user_id.as_bytes())?;
+        let plain = sealed.open(&app.box_key, seal::CONNECT, user_id.as_bytes())?;
         serde_json::from_slice(&plain).ok()
     })()
     .ok_or(bad("bad_seal"))?;
@@ -415,6 +426,8 @@ pub async fn connect(State(app): State<Shared>, headers: HeaderMap, Json(sealed)
     }
     let interval = req.interval_ms.unwrap_or(2000);
     let locate = req.locate.unwrap_or(false);
+    let sudo_on = req.sudo.unwrap_or(true);
+    let root_user = user_id.clone();
     let app2 = app.clone();
     tokio::spawn(async move {
         let reason = {
@@ -439,6 +452,11 @@ pub async fn connect(State(app): State<Shared>, headers: HeaderMap, Json(sealed)
             let (top2, place2) = (top.clone(), place.clone());
             let sight: Arc<Mutex<Option<Value>>> = Arc::new(Mutex::new(None));
             let sight2 = sight.clone();
+            let hold = roots::lock(&app2.roots).hold(&root_user, &key.1, (sig, sudo_on), Instant::now());
+            let rooted = hold.slot.clone();
+            let rooted2 = rooted.clone();
+            let still = || roots::lock(&app2.roots).current(&root_user, &key.1, (sig, sudo_on));
+            let (seen3, last3, tx3) = (seen.clone(), last.clone(), tx.clone());
             let mut on_frame = move |_raw: String, frame: RawFrame| {
                 if let Some(c) = slot.lock().unwrap().take() {
                     engine.set_caps(c);
@@ -446,6 +464,9 @@ pub async fn connect(State(app): State<Shared>, headers: HeaderMap, Json(sealed)
                 let mut snap = engine.ingest(&frame);
                 if snap.procs.top.is_none() {
                     snap.procs.top = top2.lock().unwrap().clone();
+                }
+                if let Some(r) = roots::lock(&rooted2).read.as_ref() {
+                    r.apply(&mut snap);
                 }
                 if let Ok(mut v) = serde_json::to_value(&snap) {
                     delta::round(&mut v);
@@ -516,12 +537,64 @@ pub async fn connect(State(app): State<Shared>, headers: HeaderMap, Json(sealed)
                     }
                 }
             };
+            let root = async {
+                let Some(script) = rootread::script() else { return std::future::pending::<()>().await };
+                let as_root = loop {
+                    let user = seen3.lock().unwrap().as_ref().map(|c| c.user == "root");
+                    match user {
+                        Some(r) if last3.lock().unwrap().is_some() => break r,
+                        _ => tokio::time::sleep(Duration::from_millis(500)).await,
+                    }
+                };
+                let Ok(steps) = probe_core::safety::sudo_gate(sudo_on, rootread::steps(as_root)) else { return std::future::pending::<()>().await };
+                let Some(command) = rootread::command(&steps) else { return std::future::pending::<()>().await };
+                let every = rootread_every();
+                {
+                    let mut held = roots::lock(&rooted);
+                    if held.read.as_ref().map(RootRead::as_root) != Some(as_root) {
+                        held.read = Some(RootRead::new(as_root, every.as_secs()));
+                    }
+                }
+                loop {
+                    while tx3.receiver_count() == 0 {
+                        tokio::time::sleep(Duration::from_secs(2)).await;
+                    }
+                    if !still() {
+                        break;
+                    }
+                    let claimed = roots::lock(&rooted).pace.claim(Instant::now(), every);
+                    if let Err(wait) = claimed {
+                        tokio::time::sleep(wait.min(Duration::from_secs(5)) + Duration::from_millis(50)).await;
+                        continue;
+                    }
+                    let claim = roots::RootClaim(rooted.clone());
+                    let ran = tokio::time::timeout(Duration::from_secs(rootread::TIMEOUT_SECS + 10), sess.exec_raw(&command, script.as_bytes(), rootread::MAX_OUTPUT, rootread::TIMEOUT_SECS)).await;
+                    let outcome = match ran {
+                        Err(_) | Ok(Err(SshError::FrameTimeout(_))) => Outcome::Fail("timeout"),
+                        Ok(Err(_)) => Outcome::Fail("failed"),
+                        Ok(Ok((out, status))) => rootread::classify(&out, status, !as_root),
+                    };
+                    let now_unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+                    if !still() {
+                        break;
+                    }
+                    let mut held = roots::lock(&rooted);
+                    held.pace.done(Instant::now(), outcome.stops());
+                    if let Some(r) = held.read.as_mut() {
+                        r.record(outcome, now_unix);
+                    }
+                    drop(held);
+                    drop(claim);
+                }
+                std::future::pending::<()>().await
+            };
             let work = async {
                 let main = async { tokio::join!(detect, stream).1 };
                 tokio::select! {
                     res = main => res,
                     _ = side => Ok(()),
                     _ = look => Ok(()),
+                    _ = root => Ok(()),
                 }
             };
             tokio::pin!(work);
@@ -691,6 +764,10 @@ pub fn ssh_gate(app: &App, user: &str, host: &str, port: u16) -> Api<String> {
     let target = ssh_target(host, port);
     app.host.ssh_try(user, &target)?;
     Ok(target)
+}
+
+fn rootread_every() -> Duration {
+    Duration::from_secs(std::env::var("ORBIT_TEST_ROOTREAD_SECS").ok().and_then(|v| v.trim().parse().ok()).filter(|s| *s >= 5).unwrap_or(rootread::EVERY_SECS))
 }
 
 pub(crate) fn sudo_allowed(app: &App, headers: &HeaderMap, id: &str) -> bool {
@@ -942,6 +1019,7 @@ struct ViewReq {
 }
 
 const VIEW_MAX: usize = 4 * 1024 * 1024;
+const HISTORY_MAX: usize = 320 * 1024;
 const KUBE_MAX: usize = 48 * 1024 * 1024;
 
 fn first_frame(out: &[u8], limit: usize) -> Api<RawFrame> {
@@ -1009,6 +1087,10 @@ async fn view(State(app): State<Shared>, headers: HeaderMap, Json(req): Json<Vie
         "jobs" => {
             let (out, _) = run_on(&app, &headers, &req.id, "sh -s".to_string(), script(ONDEMAND_CRON_SCRIPT), VIEW_MAX).await?;
             Ok(Json(json!({ "jobs": parse_jobs(&first_frame(&out, VIEW_MAX)?) })))
+        }
+        "history" => {
+            let (out, _) = run_on(&app, &headers, &req.id, "sh -s".to_string(), script(ONDEMAND_HISTORY_SCRIPT), HISTORY_MAX).await?;
+            Ok(Json(json!(parse_history(&first_frame(&out, HISTORY_MAX)?))))
         }
         "sites" => {
             let (out, _) = run_on(&app, &headers, &req.id, "sh -s".to_string(), script(ONDEMAND_SITES_SCRIPT), VIEW_MAX).await?;
@@ -1118,6 +1200,72 @@ async fn term(State(app): State<Shared>, headers: HeaderMap, AxPath(id): AxPath<
     Ok(ws.max_message_size(256 * 1024).on_upgrade(move |socket| term_session(socket, cmd, allow)))
 }
 
+pub const TERM_BEAT_SECS: u64 = 30;
+
+fn term_beat() -> Duration {
+    static BEAT: std::sync::OnceLock<Duration> = std::sync::OnceLock::new();
+    *BEAT.get_or_init(|| Duration::from_secs(std::env::var("ORBIT_TEST_TERM_BEAT_SECS").ok().and_then(|v| v.trim().parse().ok()).filter(|s| *s >= 1).unwrap_or(TERM_BEAT_SECS)))
+}
+
+trait Pty {
+    fn next(&mut self) -> impl std::future::Future<Output = TermEvent> + Send;
+    fn write(&self, bytes: &[u8]) -> impl std::future::Future<Output = bool> + Send;
+    fn resize(&self, cols: u32, rows: u32) -> impl std::future::Future<Output = ()> + Send;
+}
+
+impl Pty for Terminal {
+    async fn next(&mut self) -> TermEvent {
+        Terminal::next(self).await
+    }
+
+    async fn write(&self, bytes: &[u8]) -> bool {
+        Terminal::write(self, bytes).await.is_ok()
+    }
+
+    async fn resize(&self, cols: u32, rows: u32) {
+        let _ = Terminal::resize(self, cols, rows).await;
+    }
+}
+
+async fn term_pump<P: Pty>(ws: &mut WebSocket, term: &mut P, beat: Duration) {
+    let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + beat, beat);
+    ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            ev = term.next() => match ev {
+                TermEvent::Data(bytes) => {
+                    if ws.send(Message::Binary(bytes)).await.is_err() {
+                        break;
+                    }
+                }
+                TermEvent::Exit(code) => {
+                    let _ = ws.send(Message::Text(json!({ "exit": code }).to_string())).await;
+                }
+                TermEvent::Closed => break,
+            },
+            _ = ping.tick() => {
+                if ws.send(Message::Ping(Vec::new())).await.is_err() {
+                    break;
+                }
+            }
+            msg = ws.recv() => match msg {
+                Some(Ok(Message::Binary(bytes))) => {
+                    if !term.write(&bytes).await {
+                        break;
+                    }
+                }
+                Some(Ok(Message::Text(text))) => {
+                    if let Ok(r) = serde_json::from_str::<TermResize>(&text) {
+                        term.resize(r.resize.0, r.resize.1).await;
+                    }
+                }
+                Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
+                _ => {}
+            },
+        }
+    }
+}
+
 async fn term_session(mut ws: WebSocket, cmd: mpsc::Sender<Cmd>, allow: bool) {
     let open = match tokio::time::timeout(Duration::from_secs(10), ws.recv()).await {
         Ok(Some(Ok(Message::Text(text)))) => serde_json::from_str::<TermOpen>(&text).ok(),
@@ -1138,35 +1286,7 @@ async fn term_session(mut ws: WebSocket, cmd: mpsc::Sender<Cmd>, allow: bool) {
         let _ = ws.send(Message::Text(json!({ "closed": "failed" }).to_string())).await;
         return;
     };
-    loop {
-        tokio::select! {
-            ev = term.next() => match ev {
-                TermEvent::Data(bytes) => {
-                    if ws.send(Message::Binary(bytes)).await.is_err() {
-                        break;
-                    }
-                }
-                TermEvent::Exit(code) => {
-                    let _ = ws.send(Message::Text(json!({ "exit": code }).to_string())).await;
-                }
-                TermEvent::Closed => break,
-            },
-            msg = ws.recv() => match msg {
-                Some(Ok(Message::Binary(bytes))) => {
-                    if term.write(&bytes).await.is_err() {
-                        break;
-                    }
-                }
-                Some(Ok(Message::Text(text))) => {
-                    if let Ok(r) = serde_json::from_str::<TermResize>(&text) {
-                        let _ = term.resize(r.resize.0, r.resize.1).await;
-                    }
-                }
-                Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
-                _ => {}
-            },
-        }
-    }
+    term_pump(&mut ws, &mut term, term_beat()).await;
     term.close().await;
     let _ = ws.send(Message::Text(json!({ "closed": "closed" }).to_string())).await;
 }
@@ -1340,5 +1460,77 @@ mod tests {
         assert_eq!(hostops::live_target(&app, "sidA", "a").as_deref(), Some("box.example:22"));
         assert_eq!(hostops::live_target(&app, "sidA", "a"), hostops::live_target(&app, "sidB", "b"));
         assert_eq!(hostops::live_target(&app, "sidB", "a"), None);
+    }
+
+    struct Quiet(Arc<Mutex<Vec<u8>>>);
+
+    impl Pty for Quiet {
+        async fn next(&mut self) -> TermEvent {
+            std::future::pending().await
+        }
+
+        async fn write(&self, bytes: &[u8]) -> bool {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            true
+        }
+
+        async fn resize(&self, _cols: u32, _rows: u32) {}
+    }
+
+    fn masked(op: u8, payload: &[u8]) -> Vec<u8> {
+        let key = [7u8, 1, 9, 3];
+        let mut out = vec![0x80 | op, 0x80 | payload.len() as u8];
+        out.extend_from_slice(&key);
+        out.extend(payload.iter().enumerate().map(|(i, b)| b ^ key[i % 4]));
+        out
+    }
+
+    #[tokio::test]
+    async fn an_idle_terminal_socket_gets_a_ping_each_beat_and_a_heartbeat_never_reaches_the_pty() {
+        use std::io::{Read, Write};
+        let written = Arc::new(Mutex::new(Vec::new()));
+        let pty = written.clone();
+        let router = Router::new().route(
+            "/",
+            get(move |ws: WebSocketUpgrade| {
+                let pty = pty.clone();
+                async move { ws.on_upgrade(move |mut socket| async move { term_pump(&mut socket, &mut Quiet(pty), Duration::from_millis(300)).await }) }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let pings = tokio::task::spawn_blocking(move || {
+            let mut c = std::net::TcpStream::connect(addr).unwrap();
+            c.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            c.write_all(b"GET / HTTP/1.1\r\nHost: t\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n").unwrap();
+            let mut head = Vec::new();
+            let mut b = [0u8; 1];
+            while !head.ends_with(b"\r\n\r\n") {
+                c.read_exact(&mut b).unwrap();
+                head.push(b[0]);
+            }
+            assert!(head.starts_with(b"HTTP/1.1 101"), "{}", String::from_utf8_lossy(&head));
+            c.write_all(&masked(0x1, br#"{"hb":1}"#)).unwrap();
+            c.write_all(&masked(0x2, b"ls\r")).unwrap();
+            let start = std::time::Instant::now();
+            let mut pings = Vec::new();
+            while pings.len() < 2 {
+                let mut h = [0u8; 2];
+                c.read_exact(&mut h).unwrap();
+                let mut body = vec![0u8; (h[1] & 0x7f) as usize];
+                c.read_exact(&mut body).unwrap();
+                if h[0] & 0x0f == 0x9 {
+                    pings.push(start.elapsed());
+                }
+            }
+            c.write_all(&masked(0x8, &[])).unwrap();
+            pings
+        })
+        .await
+        .unwrap();
+        assert!(pings[0] >= Duration::from_millis(200) && pings[0] < Duration::from_millis(1500), "{pings:?}");
+        assert!(pings[1] - pings[0] >= Duration::from_millis(200), "{pings:?}");
+        assert_eq!(written.lock().unwrap().as_slice(), b"ls\r");
     }
 }

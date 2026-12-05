@@ -62,6 +62,63 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .tkeys button { flex: none; min-width: 46px; height: 40px; padding: 0 10px; display: grid; place-items: center; background: var(--surface); font-size: 13px; cursor: pointer; user-select: none; -webkit-user-select: none; transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
 .tkeys button.on { background: var(--accent); color: var(--on-accent); }
 @media (pointer: coarse) { .tkeys { display: flex; } }
+.tstage { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.tsug { flex: none; display: flex; align-items: center; gap: 3px; height: var(--row-h); margin-top: 6px; padding: 0 3px; background: var(--surface); }
+.tschips { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 3px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.tschips::-webkit-scrollbar { display: none; }
+.tsrow { flex: none; display: flex; align-items: center; gap: 6px; max-width: min(520px, 78%); height: calc(100% - 6px); padding: 0 8px; background: var(--fill); font-size: var(--text-data); cursor: pointer; white-space: nowrap; animation: tsug-in var(--dur-fast) var(--ease); transition: background var(--dur-fast) var(--ease); }
+.tsrow:hover { background: var(--fill-heavy); }
+.tsrow:active { background: var(--accent-soft); }
+@keyframes tsug-in { from { opacity: 0; } }
+html[data-motion="reduce"] .tsrow { animation: none; }
+.tst { min-width: 0; display: flex; font-family: var(--font-mono); white-space: pre; }
+.tst span { flex: none; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); font-weight: 400; }
+.tst b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); font-weight: 650; }
+.tskey { flex: none; font: 500 10.5px var(--font-mono); color: var(--ink-3); }
+.tsx { flex: none; width: calc(var(--row-h) - 6px); height: calc(var(--row-h) - 6px); display: grid; place-items: center; color: var(--ink-3); cursor: pointer; transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease); }
+.tsx:hover { color: var(--ink); background: var(--fill); }
+.tpad { flex: none; width: 64px; height: 40px; display: grid; place-items: center; background: var(--surface); touch-action: none; cursor: grab; transition: background var(--dur-fast) var(--ease); }
+.tpad i { position: relative; width: 26px; height: 16px; border: 1.5px solid var(--ink-3); }
+.tpad i::after { content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; background: var(--ink-3); }
+.tpad.on { background: var(--accent-soft); }
+.tkeys #tpanel { min-width: 44px; }
+.tkitm { display: none; margin-left: auto; }
+.tkitm.on { background: var(--accent); color: var(--on-accent); }
+.tpane { flex: none; overflow-y: auto; overscroll-behavior: contain; padding-top: 6px; }
+.tpane .tkit { background: var(--surface); padding: 10px; min-height: 100%; }
+.tkit { display: flex; flex-direction: column; gap: 10px; }
+.tkseg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.seg.tkseg button { padding: 7px 2px; font-size: 12.5px; text-align: center; overflow: hidden; text-overflow: ellipsis; }
+.tkgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 4px; }
+.tkgrid button { height: 40px; padding: 0 4px; background: var(--fill); font-size: 13px; cursor: pointer; user-select: none; -webkit-user-select: none; white-space: nowrap; transition: background var(--dur-fast) var(--ease); }
+.tkgrid button:active { background: var(--fill-heavy); }
+.tksn { display: flex; flex-direction: column; gap: 2px; }
+.tksrow { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.tksgo { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 4px 0; text-align: left; cursor: pointer; }
+.tksgo b, .tksgo code { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tksgo b { font-weight: 600; }
+.tksgo code { font: 400 var(--text-label) var(--font-mono); color: var(--ink-3); }
+.tksm { flex: none; font-size: var(--text-label); color: var(--ink-3); }
+.tkbar { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px; }
+.tkform input { height: 36px; padding: 0 12px; border: 0; outline: 0; background: var(--fill); color: var(--ink); font: 400 13px var(--font-ui); }
+.tkform textarea { font-family: var(--font-mono); }
+.tkth { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+.tkcard { display: flex; flex-direction: column; gap: 4px; padding: 4px; text-align: left; cursor: pointer; background: var(--fill); outline: 2px solid transparent; outline-offset: -2px; transition: outline-color var(--dur-fast) var(--ease); }
+.tkcard.on { outline-color: var(--accent); }
+.tkprev { display: flex; flex-direction: column; gap: 4px; padding: 8px; height: 62px; font: 500 11px var(--font-mono); }
+.tkans { display: flex; gap: 3px; }
+.tkans i { flex: 1; height: 4px; }
+.tkname { font-size: 12px; padding: 0 2px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tkonly { color: var(--ink-3); font-size: var(--text-label); }
+.tkprefs .seg button { padding: 6px 10px; }
+@media (pointer: coarse) {
+  .tsug { height: 38px; }
+  .tsrow { font-size: 13px; }
+  .tsx { width: 34px; height: 32px; }
+  .tskey, #tkitbtn { display: none; }
+  .tkitm { display: grid; }
+  .twrap .act:not(:has(#tre)) { display: none; }
+}
 .act .locf input { font: 400 12.5px var(--font-ui); }
 [hidden] { display: none !important; }
 .dgrid, .mpage { transition: opacity var(--dur-slow) var(--ease); }
@@ -114,6 +171,8 @@ html[data-motion="reduce"] .scrim.anchored .panel { transform: none; }
   .twrap .top { padding: 40px 6px 10px; }
   .twrap .act #tre { grid-column: 1 / -1; }
   .twrap .act:empty { display: none; }
+  .twrap .act #tkitbtn { grid-column: 1 / -1; }
+  .tkform input { font-size: 16px; }
   .act .locf input { font-size: 16px; }
   .ovtop .who, .ovtop .btn span { display: none; }
   .pacc { grid-template-columns: repeat(6, minmax(0, 1fr)); }

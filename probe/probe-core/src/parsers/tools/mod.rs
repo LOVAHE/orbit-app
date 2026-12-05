@@ -13,3 +13,5 @@ pub use sites::*;
 pub use firewall::*;
 mod configs;
 pub use configs::*;
+mod history;
+pub use history::*;

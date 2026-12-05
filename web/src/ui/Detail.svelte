@@ -15,6 +15,7 @@
   import { isMobile } from "../lib/util.js";
   import { viewOf, watchView } from "../lib/view.svelte.js";
   import { loadAgents } from "../lib/agents.svelte.js";
+  import { FAR_TICK, fillHistory } from "../lib/conn.js";
 
   let { server, onback, onedit, onshell, onagent, onfiles, onmore, ontools } = $props();
   const s = $derived(server);
@@ -36,6 +37,7 @@
   const L = $derived(app.live[s.id]);
   const x = $derived(adapt(s));
   const shape = $derived(x ? null : shapeOf("x"));
+  const ready = $derived(!!x);
   const lay = $derived(x && !mobile ? layout(x) : null);
   const hasKube = $derived(!!(x && x.h.kube));
   const kubeView = $derived(viewOf(s.id, "k8s"));
@@ -46,6 +48,13 @@
   });
   $effect(() => {
     if (L && L.state === "live") untrack(() => loadAgents(s.id));
+  });
+  $effect(() => {
+    if (!app.view.range || !ready) return;
+    const srv = s;
+    untrack(() => fillHistory(srv));
+    const t = setInterval(() => fillHistory(srv), FAR_TICK);
+    return () => clearInterval(t);
   });
   const why = $derived.by(() => {
     if (!x) return { text: L && L.error ? errText(L.error, s) : "", color: "var(--down)" };

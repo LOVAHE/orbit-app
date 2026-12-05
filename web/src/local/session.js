@@ -15,7 +15,7 @@ export async function start() {
   performance.mark("orbit:me");
   try {
     const seed = Uint8Array.from(atob(m.seed), c => c.charCodeAt(0));
-    Object.assign(keys, { userId: m.userId, boxKey: m.boxKey, vault: await deriveKey(seed, m.userId), cache: await deriveKey(seed, m.userId, "orbit-cache") });
+    Object.assign(keys, { userId: m.userId, boxKey: m.boxKey, boxPq: m.boxPq, vault: await deriveKey(seed, m.userId), cache: await deriveKey(seed, m.userId, "orbit-cache") });
     performance.mark("orbit:keys");
     await unlocked({ local: true, registered: true, signedIn: true, version: m.version || "", platform: m.platform || "" }, m.vault);
   } catch (e) {

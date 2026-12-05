@@ -70,6 +70,21 @@ pub const SUDO_ALLOWLIST: &[&str] = &[
     "nft -j list ruleset",
     "iptables -S",
     "ip6tables -S",
+    "timeout 5 true",
+    "smartctl -n standby,7,9 -d <type> -i -j <device>",
+    "smartctl -n standby,7,9 -d <type> -j -H -A -i <device>",
+    "smartctl -n standby,7 -d <type> -i -j <device>",
+    "smartctl -n standby,7 -d <type> -j -H -A -i <device>",
+    "sleep 1",
+    "nvme smart-log <device> -o json",
+    "vgs --readonly --reportformat json --units b --nosuffix -o vg_name,vg_size,vg_free,pv_count,lv_count",
+    "lvs --readonly --reportformat json --units b --nosuffix -o lv_name,vg_name,lv_size,lv_attr",
+    "pvs --readonly --reportformat json --units b --nosuffix -o pv_name,vg_name,pv_size,pv_free",
+    "vgs --readonly --noheadings --separator | --units b --nosuffix -o vg_name,vg_size,vg_free,pv_count,lv_count",
+    "lvs --readonly --noheadings --separator | --units b --nosuffix -o lv_name,vg_name,lv_size,lv_attr",
+    "pvs --readonly --noheadings --separator | --units b --nosuffix -o pv_name,vg_name,pv_size,pv_free",
+    "btrfs device stats <mount>",
+    "btrfs filesystem usage -b <mount>",
 ];
 
 pub fn shq(text: &str) -> String {
